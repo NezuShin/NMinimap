@@ -61,7 +61,7 @@ public class ChunkRender {
                         var northChunk = northChunkSnapshot != null ? new BlockDataInfo[(16) * (8)] : null;
                         var currentChunk = new BlockDataInfo[(16) * (16)];
 
-                        int maxY = PerWorldSettingsUtil.getMaxY(world);
+                        int maxY = Math.min(PerWorldSettingsUtil.getMaxY(world), world.getMaxHeight() - 1);
                         if (chunk.layer() != null)
                             maxY = Math.min(maxY, chunk.layer().renderFromY());
 
@@ -83,10 +83,12 @@ public class ChunkRender {
                             for (var x = 0; x < 16 / scale; x++) {
                                 lastYLevel = 0;
                                 for (var z = 0; z < 16 / scale; z++) {
-                                    if (z == 0 && northChunk != null) {
-                                        lastYLevel = RenderUtil.getMostCommonOpaqueBlockBlockData(northChunk, x, 0, scale).yLevel();
-                                    }
                                     var info = RenderUtil.getMostCommonOpaqueBlockBlockData(currentChunk, x, z, scale);
+                                    if (z == 0) {
+                                        lastYLevel = northChunk != null
+                                                ? RenderUtil.getMostCommonOpaqueBlockBlockData(northChunk, x, 0, scale).yLevel()
+                                                : info.yLevel();
+                                    }
                                     var color = ColorUtil.exactColor(info.color());
                                     var waterDepth = info.waterDepth();
 

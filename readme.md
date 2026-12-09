@@ -20,7 +20,7 @@ Serverside minimap based on core shaders
 - Async work as much as possible
 - Map size up tp 127 x 127 pixels
 - Automatic resource pack build
-- Supported minecraft versions from 1.21.11 to 26.3
+- Supported minecraft versions from 1.21.11 to 26.4
 - Configurable mob and player radar
 
 ### Supported server platforms
