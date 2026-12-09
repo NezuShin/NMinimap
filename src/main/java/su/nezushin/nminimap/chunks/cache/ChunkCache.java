@@ -11,7 +11,10 @@ import su.nezushin.nminimap.util.SchedulerUtil;
 import su.nezushin.nminimap.util.config.Config;
 
 import java.io.*;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,6 +23,19 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 public class ChunkCache {
+
+    // Static so locks and active tmp tracking stay shared across /mm admin reload.
+    private static final Object[] FILE_LOCKS = new Object[256];
+    private static final Set<String> ACTIVE_TMP_FILES = ConcurrentHashMap.newKeySet();
+
+    static {
+        for (int i = 0; i < FILE_LOCKS.length; i++)
+            FILE_LOCKS[i] = new Object();
+    }
+
+    private static Object fileLock(File file) {
+        return FILE_LOCKS[file.getName().hashCode() & 0xFF];
+    }
 
     private Set<ChunkEntry> cachedFiles = ConcurrentHashMap.newKeySet();
 
@@ -51,8 +67,9 @@ public class ChunkCache {
                     continue;
                 }
                 if (file.getName().contains(".tmp.")) {
-                    // Broken files
-                    file.delete();
+                    // Broken files from a previous crash; skip any currently being written.
+                    if (!ACTIVE_TMP_FILES.contains(file.getName()))
+                        file.delete();
                     continue;
                 }
                 if (!file.getName().endsWith(".bin.gz"))
@@ -95,11 +112,12 @@ public class ChunkCache {
     }
 
     public void removeFromCache(ChunkEntry chunk) {
-        cachedFiles.remove(chunk);
         var file = chunk.getAsFile();
-
-        if (file.exists())
-            file.delete();
+        synchronized (fileLock(file)) {
+            cachedFiles.remove(chunk);
+            if (file.exists())
+                file.delete();
+        }
     }
 
     public boolean hasInCache(ChunkEntry chunk) {
@@ -112,28 +130,30 @@ public class ChunkCache {
         NMinimap.async(() -> {
             var file = chunk.getAsFile();
             try {
-                if (!file.exists()) {
-                    cachedFiles.remove(chunk);
-                    return;
-                }
-
-                try (var is = new GZIPInputStream(new FileInputStream(file))) {
-                    var scales = MapDataUtil.readMap(is);
-                    chunkManager.getLoadedTiles().put(chunk, scales);
-                    chunkManager.getLastChunkUse().put(chunk, System.currentTimeMillis());
-                } catch (FileNotFoundException ex) {//?!
-                    cachedFiles.remove(chunk);
-                } catch (Exception ex) {
-                    if (Config.cacheDeleteIfReadFailed) {
-                        try {
-                            if (file.exists())
-                                file.delete();
-                        } catch (Exception ex2) {
-                            NMinimap.getInstance().getLogger().log(Level.SEVERE, "Failed to delete broken cache file" + file, ex2);
-                        }
+                synchronized (fileLock(file)) {
+                    if (!file.exists()) {
+                        cachedFiles.remove(chunk);
+                        return;
                     }
-                    cachedFiles.remove(chunk);//prevent another failed load try
-                    NMinimap.getInstance().getLogger().log(Level.SEVERE, "Failed to load chunk tile from cache", ex);
+
+                    try (var is = new GZIPInputStream(new FileInputStream(file))) {
+                        var scales = MapDataUtil.readMap(is);
+                        chunkManager.getLoadedTiles().put(chunk, scales);
+                        chunkManager.getLastChunkUse().put(chunk, System.currentTimeMillis());
+                    } catch (FileNotFoundException ex) {//?!
+                        cachedFiles.remove(chunk);
+                    } catch (Exception ex) {
+                        if (Config.cacheDeleteIfReadFailed) {
+                            try {
+                                if (file.exists())
+                                    file.delete();
+                            } catch (Exception ex2) {
+                                NMinimap.getInstance().getLogger().log(Level.SEVERE, "Failed to delete broken cache file" + file, ex2);
+                            }
+                        }
+                        cachedFiles.remove(chunk);//prevent another failed load try
+                        NMinimap.getInstance().getLogger().log(Level.SEVERE, "Failed to load chunk tile from cache", ex);
+                    }
                 }
             } finally {
                 chunkManager.finishChunkJob(chunk);
@@ -157,21 +177,17 @@ public class ChunkCache {
         var tmpDir = parent != null ? parent : Config.cacheFolder;
         var tmpFile = new File(tmpDir, file.getName() + ".tmp." + UUID.randomUUID());
 
+        ACTIVE_TMP_FILES.add(tmpFile.getName());
         try {
-            cachedFiles.remove(chunk);//prevent load from cache if file is being written right now
             try (var os = new GZIPOutputStream(new FileOutputStream(tmpFile))) {
                 MapDataUtil.saveMap(scales, os);
             }
 
-            try {
-                Files.move(tmpFile.toPath(), file.toPath(),
-                        StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
-                Files.move(tmpFile.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            synchronized (fileLock(file)) {
+                cachedFiles.remove(chunk);//prevent load from cache if file is being written right now
+                moveWithRetry(tmpFile.toPath(), file.toPath());
+                cachedFiles.add(chunk);
             }
-
-            cachedFiles.add(chunk);
         } catch (Exception ex) {
             cachedFiles.remove(chunk);
             NMinimap.getInstance().getLogger().log(Level.SEVERE, "Failed to save chunk tile to cache", ex);
@@ -182,6 +198,32 @@ public class ChunkCache {
                     tmpFile.delete();
             } catch (Exception ex) {
                 NMinimap.getInstance().getLogger().log(Level.SEVERE, "Failed to delete tmp cache file" + tmpFile, ex);
+            } finally {
+                ACTIVE_TMP_FILES.remove(tmpFile.getName());
+            }
+        }
+    }
+
+    private static void moveWithRetry(Path source, Path target) throws IOException {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                try {
+                    Files.move(source, target,
+                            StandardCopyOption.REPLACE_EXISTING,
+                            StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException ex) {
+                    Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+                return;
+            } catch (AccessDeniedException ex) {
+                if (attempt >= 3)
+                    throw ex;
+                try {
+                    Thread.sleep(25L * (attempt + 1));
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw ex;
+                }
             }
         }
     }
