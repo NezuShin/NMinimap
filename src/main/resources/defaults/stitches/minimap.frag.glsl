@@ -1,5 +1,5 @@
-// The minimap under shader packs (Stitch mod): include/fragment_body.glsl ported to the stitch interface.
-// The plugin puts config.glsl's defines above this when it writes the resourcepack.
+// The minimap's fragments, woven into the core text shaders at build time and into shader packs by the Stitch mod.
+// config.glsl's defines go above this (see minimap.vert.glsl).
 // custom: 1 square map, 2 round map, 3 round border, 4 square border, 5 marker, 0 not the minimap's
 
 #define PI 3.14159

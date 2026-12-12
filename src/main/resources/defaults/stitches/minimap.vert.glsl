@@ -1,5 +1,6 @@
-// The minimap under shader packs (Stitch mod): include/vertex_body.glsl ported to the stitch interface.
-// The plugin puts config.glsl's defines above this when it writes the resourcepack.
+// The minimap: woven into each release's core text shader when the plugin is built (Stitch compiler), and into
+// Iris/OptiFine shader packs by the Stitch mod. config.glsl's defines go above this: with their placeholders at
+// build time, the server's values when the plugin writes the resourcepack.
 
 #define PI 3.14159
 #define FL_ROTATE 1

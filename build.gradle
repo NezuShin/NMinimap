@@ -65,6 +65,83 @@ tasks.withType(JavaCompile).configureEach {
     }
 }
 
+// The core text shaders, for each release the resourcepack has an overlay for, are woven from stitches/minimap by the
+// Stitch compiler (https://github.com/AshleyThew/stitch). It downloads each release's own text shader from Mojang the
+// first time (cached in ~/.cache/stitch/minecraft). config.glsl's placeholders stay in the shaders: the plugin fills
+// them in when it writes the resourcepack. -PstitchCompiler=<stitch-compiler.jar> uses a local compiler instead.
+def stitchVersion = '0.6.5'
+def stitchCompilerSha256 = '9cee8f2da0a3eee091b865ec4fd33fcbba2bb49a6ed7edc5814d0ebbda995c69'
+def coreShaderVersions = ['1.21.11', '26.1', '26.2', '26.3', '26.4']
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            ivy {
+                name = 'Stitch releases'
+                url = 'https://github.com/AshleyThew/stitch/releases/download/'
+                patternLayout { artifact 'v[revision]/[artifact].[ext]' }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeModule('io.github.ashleythew', 'stitch-compiler') }
+    }
+}
+
+def stitchCompiler = configurations.create('stitchCompiler')
+dependencies.add(stitchCompiler.name, "io.github.ashleythew:stitch-compiler:${stitchVersion}@jar")
+
+def stitchCompilerJar = project.hasProperty('stitchCompiler') ? files(project.property('stitchCompiler')) : stitchCompiler
+def stitchShaders = layout.buildDirectory.dir('generated/stitch-shaders')
+
+def generateCoreShaders = tasks.register('generateCoreShaders', JavaExec) {
+    def defaults = file('src/main/resources/defaults')
+    def work = layout.buildDirectory.dir('tmp/stitch').get().asFile
+    def pack = new File(work, 'pack')
+    def woven = new File(work, 'woven')
+    inputs.dir(new File(defaults, 'stitches'))
+    inputs.file(new File(defaults, 'shaders/include/config.glsl'))
+    inputs.property('versions', coreShaderVersions)
+    outputs.dir(stitchShaders)
+    classpath = stitchCompilerJar
+    mainClass = 'io.github.ashleythew.stitch.compiler.Main'
+    args = [pack.path, '--versions', coreShaderVersions.join(','), '--output', woven.path, '--no-base', '--strict']
+    doFirst {
+        // only the release's own compiler is run
+        if (!project.hasProperty('stitchCompiler')) {
+            def sha = java.security.MessageDigest.getInstance('SHA-256').digest(stitchCompiler.singleFile.bytes).encodeHex().toString()
+            if (sha != stitchCompilerSha256)
+                throw new GradleException("stitch-compiler.jar's SHA-256 is $sha, not $stitchCompilerSha256")
+        }
+        // a pack of the stitch alone, config.glsl on top as the plugin puts it, and "core" on: the resourcepack's copy
+        // keeps "core": false, since its core shaders are the ones woven here
+        work.deleteDir()
+        def stitches = new File(pack, 'assets/nminimap/stitches')
+        stitches.mkdirs()
+        woven.mkdirs()
+        new File(pack, 'pack.mcmeta').text = '{"pack": {"description": "NMinimap", "pack_format": 75}}\n'
+        new File(stitches, 'minimap.json').setText(new File(defaults, 'stitches/minimap.json').getText('UTF-8')
+                .replaceAll(/,\s*"core"\s*:\s*false/, ''), 'UTF-8')
+        def config = new File(defaults, 'shaders/include/config.glsl').getText('UTF-8')
+        for (def glsl : ['minimap.vert.glsl', 'minimap.frag.glsl'])
+            new File(stitches, glsl).setText(config + '\n' + new File(defaults, "stitches/$glsl").getText('UTF-8'), 'UTF-8')
+    }
+    doLast {
+        // the compiler's overlay for each release, as defaults/shaders/core/v<release>/ in the plugin's resources
+        def out = stitchShaders.get().asFile
+        out.deleteDir()
+        for (def version : coreShaderVersions) {
+            def from = new File(woven, "stitch_text_world_${version.replace('.', '_')}/assets/minecraft/shaders/core")
+            if (!from.isDirectory())
+                throw new GradleException("the Stitch compiler wrote no text shader for $version")
+            def to = new File(out, "defaults/shaders/core/v${version.replace('.', '_')}")
+            to.mkdirs()
+            from.eachFileMatch(~/.*\.(vsh|fsh)/) { f -> new File(to, f.name).bytes = f.bytes }
+        }
+    }
+}
+
+sourceSets.main.resources.srcDir(generateCoreShaders)
+
 processResources {
     def props = [version: version]
     inputs.properties props

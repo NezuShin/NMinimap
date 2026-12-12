@@ -98,42 +98,22 @@ public class ResourcepackManager {
     private void writeShaders(File resourcepackDir, File namespaceDir) throws Exception {
         var nminimapShadersDir = new File(namespaceDir, "shaders");
 
-        if (Config.packEnable1_21_11) {
-            Config.copyDefaults("defaults/shaders/core/v1_21_11/rendertype_text.fsh", new File(resourcepackDir, "nminimap_1_21_11/assets/minecraft/shaders/core/rendertype_text.fsh"), true);
-            Config.copyDefaults("defaults/shaders/core/v1_21_11/rendertype_text.vsh", new File(resourcepackDir, "nminimap_1_21_11/assets/minecraft/shaders/core/rendertype_text.vsh"), true);
-        }
+        //Core shaders: the build weaves stitches/minimap into each release's own text shader (Stitch compiler, see build.gradle),
+        //with config.glsl's placeholders still in them
+        if (Config.packEnable1_21_11)
+            writeCoreShader(resourcepackDir, "1_21_11", "rendertype_text");
+        if (Config.packEnable26_1)
+            writeCoreShader(resourcepackDir, "26_1", "rendertype_text");
+        if (Config.packEnable26_2)
+            writeCoreShader(resourcepackDir, "26_2", "text");
+        if (Config.packEnable26_3)
+            writeCoreShader(resourcepackDir, "26_3", "text");
+        if (Config.packEnable26_4)
+            writeCoreShader(resourcepackDir, "26_4", "text");
 
-        if (Config.packEnable26_1) {
-            Config.copyDefaults("defaults/shaders/core/v26_1/rendertype_text.fsh", new File(resourcepackDir, "nminimap_26_1/assets/minecraft/shaders/core/rendertype_text.fsh"), true);
-            Config.copyDefaults("defaults/shaders/core/v26_1/rendertype_text.vsh", new File(resourcepackDir, "nminimap_26_1/assets/minecraft/shaders/core/rendertype_text.vsh"), true);
-        }
+        var config = applyConfig(Config.getResourceAsString("defaults/shaders/include/config.glsl"));
 
-        if (Config.packEnable26_2) {
-            Config.copyDefaults("defaults/shaders/core/v26_2/text.fsh", new File(resourcepackDir, "nminimap_26_2/assets/minecraft/shaders/core/text.fsh"), true);
-            Config.copyDefaults("defaults/shaders/core/v26_2/text.vsh", new File(resourcepackDir, "nminimap_26_2/assets/minecraft/shaders/core/text.vsh"), true);
-        }
-
-        if (Config.packEnable26_3) {
-            Config.copyDefaults("defaults/shaders/core/v26_3/text.fsh", new File(resourcepackDir, "nminimap_26_3/assets/minecraft/shaders/core/text.fsh"), true);
-            Config.copyDefaults("defaults/shaders/core/v26_3/text.vsh", new File(resourcepackDir, "nminimap_26_3/assets/minecraft/shaders/core/text.vsh"), true);
-        }
-
-        if (Config.packEnable26_4) {
-            Config.copyDefaults("defaults/shaders/core/v26_4/text.fsh", new File(resourcepackDir, "nminimap_26_4/assets/minecraft/shaders/core/text.fsh"), true);
-            Config.copyDefaults("defaults/shaders/core/v26_4/text.vsh", new File(resourcepackDir, "nminimap_26_4/assets/minecraft/shaders/core/text.vsh"), true);
-        }
-
-        //Config.copyDefaults("defaults/shaders/include/config.glsl", new File(nminimapShadersDir, "include/config.glsl"), true);
-        Config.copyDefaults("defaults/shaders/include/vertex_body.glsl", new File(nminimapShadersDir, "include/vertex_body.glsl"), true);
-        Config.copyDefaults("defaults/shaders/include/vertex_utils.glsl", new File(nminimapShadersDir, "include/vertex_utils.glsl"), true);
-        Config.copyDefaults("defaults/shaders/include/fragment_body.glsl", new File(nminimapShadersDir, "include/fragment_body.glsl"), true);
-
-        var config = Config.getResourceAsString("defaults/shaders/include/config.glsl")
-                .replace("{content}", String.valueOf(Config.mapPixelSize))
-                .replace("{offset-x}", String.valueOf(Config.mapDisplayOffsetX))
-                .replace("{offset-y}", String.valueOf(Config.mapDisplayOffsetY))
-                .replace("{scale}", String.valueOf(Config.mapDisplayScale));
-
+        new File(nminimapShadersDir, "include").mkdirs();
         Files.write(config.getBytes(StandardCharsets.UTF_8), new File(nminimapShadersDir, "include/config.glsl"));
 
         //Stitch mod (https://github.com/AshleyThew/stitch) weaves these into Iris/OptiFine shader packs. They can't include files, so config goes on top
@@ -142,6 +122,22 @@ public class ResourcepackManager {
         for (var i : new String[]{"minimap.vert.glsl", "minimap.frag.glsl"})
             Files.write((config + "\n" + Config.getResourceAsString("defaults/stitches/" + i)).getBytes(StandardCharsets.UTF_8),
                     new File(stitchesDir, i));
+    }
+
+    private static String applyConfig(String text) {
+        return text.replace("{content}", String.valueOf(Config.mapPixelSize))
+                .replace("{offset-x}", String.valueOf(Config.mapDisplayOffsetX))
+                .replace("{offset-y}", String.valueOf(Config.mapDisplayOffsetY))
+                .replace("{scale}", String.valueOf(Config.mapDisplayScale));
+    }
+
+    private void writeCoreShader(File resourcepackDir, String version, String shader) throws Exception {
+        for (var ext : new String[]{".vsh", ".fsh"}) {
+            var dest = new File(resourcepackDir, "nminimap_" + version + "/assets/minecraft/shaders/core/" + shader + ext);
+            dest.getParentFile().mkdirs();
+            Files.write(applyConfig(Config.getResourceAsString("defaults/shaders/core/v" + version + "/" + shader + ext))
+                    .getBytes(StandardCharsets.UTF_8), dest);
+        }
     }
 
     private void writePackMcMeta(File resourcepackDir) throws Exception {
