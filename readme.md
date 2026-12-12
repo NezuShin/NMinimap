@@ -180,9 +180,10 @@ Supported mods:
 - [JourneyMap](https://modrinth.com/mod/journeymap)
 - Another mods do not have such functionality, or it is not documented. 
 
-#### Iris/OptiFine shaders incompatibility
+#### Iris/OptiFine shaders
 
-Compatibility cannot be added because Iris don't use core shaders. You can disable NMinimap for users with Iris using [NMinimapIrisBlocker](https://github.com/NezuShin/NMinimapIrisBlocker).  
+Shader packs replace core shaders, so players using Iris or OptiFine with a shader pack need the [Stitch](https://github.com/AshleyThew/stitch) mod (0.6.4 or newer) to see the minimap. The resource pack already includes what Stitch needs (requires `resourcepack.copy-shaders: true`).
+For players without it, you can disable NMinimap for Iris users with [NMinimapIrisBlocker](https://github.com/NezuShin/NMinimapIrisBlocker).  
 Also, immediatelyfast mod support can't be supported by shader since 26.3.
 
 ![](images/iris_blocker_showcase.png)

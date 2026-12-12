@@ -128,13 +128,20 @@ public class ResourcepackManager {
         Config.copyDefaults("defaults/shaders/include/vertex_utils.glsl", new File(nminimapShadersDir, "include/vertex_utils.glsl"), true);
         Config.copyDefaults("defaults/shaders/include/fragment_body.glsl", new File(nminimapShadersDir, "include/fragment_body.glsl"), true);
 
-        Files.write(Config.getResourceAsString("defaults/shaders/include/config.glsl")
-                        .replace("{content}", String.valueOf(Config.mapPixelSize))
-                        .replace("{offset-x}", String.valueOf(Config.mapDisplayOffsetX))
-                        .replace("{offset-y}", String.valueOf(Config.mapDisplayOffsetY))
-                        .replace("{scale}", String.valueOf(Config.mapDisplayScale))
-                        .getBytes(StandardCharsets.UTF_8),
-                new File(nminimapShadersDir, "include/config.glsl"));
+        var config = Config.getResourceAsString("defaults/shaders/include/config.glsl")
+                .replace("{content}", String.valueOf(Config.mapPixelSize))
+                .replace("{offset-x}", String.valueOf(Config.mapDisplayOffsetX))
+                .replace("{offset-y}", String.valueOf(Config.mapDisplayOffsetY))
+                .replace("{scale}", String.valueOf(Config.mapDisplayScale));
+
+        Files.write(config.getBytes(StandardCharsets.UTF_8), new File(nminimapShadersDir, "include/config.glsl"));
+
+        //Stitch mod (https://github.com/AshleyThew/stitch) weaves these into Iris/OptiFine shader packs. They can't include files, so config goes on top
+        var stitchesDir = new File(namespaceDir, "stitches");
+        Config.copyDefaults("defaults/stitches/minimap.json", new File(stitchesDir, "minimap.json"), true);
+        for (var i : new String[]{"minimap.vert.glsl", "minimap.frag.glsl"})
+            Files.write((config + "\n" + Config.getResourceAsString("defaults/stitches/" + i)).getBytes(StandardCharsets.UTF_8),
+                    new File(stitchesDir, i));
     }
 
     private void writePackMcMeta(File resourcepackDir) throws Exception {
