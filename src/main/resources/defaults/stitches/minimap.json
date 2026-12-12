@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "targets": ["text_world"],
+  "vertex": "nminimap:stitches/minimap.vert.glsl",
+  "fragment": "nminimap:stitches/minimap.frag.glsl",
+  "varyings": [
+    {"name": "custom", "type": "int", "flat": true},
+    {"name": "uvCoord", "type": "vec2"},
+    {"name": "b_meta", "type": "vec3", "flat": true},
+    {"name": "box", "type": "vec4", "flat": true}
+  ],
+  "uniforms": ["screen_size"],
+  "requires": ["texture_size"],
+  "uses": ["vertex_corner", "screen_position", "view_rotation", "final_color"],
+  "core": false
+}
