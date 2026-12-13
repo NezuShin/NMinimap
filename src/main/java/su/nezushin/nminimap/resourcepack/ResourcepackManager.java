@@ -90,8 +90,8 @@ public class ResourcepackManager {
 
         if (Config.resourcepackCopyFrames)
             for (var i : new String[]{"compass", "default_round", "default_square", "inventory_background",
-            "inventory_round", "inventory_square", "map_round", "map_square"})
-                    Config.copyDefaults("defaults/frames/" + i + ".png", new File(framesDir, i + ".png"), false);
+                    "inventory_round", "inventory_square", "map_round", "map_square"})
+                Config.copyDefaults("defaults/frames/" + i + ".png", new File(framesDir, i + ".png"), false);
 
     }
 
@@ -136,12 +136,15 @@ public class ResourcepackManager {
 
         Files.write(config.getBytes(StandardCharsets.UTF_8), new File(nminimapShadersDir, "include/config.glsl"));
 
-        //Stitch mod (https://github.com/AshleyThew/stitch) weaves these into Iris/OptiFine shader packs. They can't include files, so config goes on top
-        var stitchesDir = new File(namespaceDir, "stitches");
-        Config.copyDefaults("defaults/stitches/minimap.json", new File(stitchesDir, "minimap.json"), true);
-        for (var i : new String[]{"minimap.vert.glsl", "minimap.frag.glsl"})
-            Files.write((config + "\n" + Config.getResourceAsString("defaults/stitches/" + i)).getBytes(StandardCharsets.UTF_8),
-                    new File(stitchesDir, i));
+
+        if (Config.packEnableStitch) {
+            //Stitch mod (https://github.com/AshleyThew/stitch) weaves these into Iris/OptiFine shader packs. They can't include files, so config goes on top
+            var stitchesDir = new File(namespaceDir, "stitches");
+            Config.copyDefaults("defaults/stitches/minimap.json", new File(stitchesDir, "minimap.json"), true);
+            for (var i : new String[]{"minimap.vert.glsl", "minimap.frag.glsl"})
+                Files.write((config + "\n" + Config.getResourceAsString("defaults/stitches/" + i)).getBytes(StandardCharsets.UTF_8),
+                        new File(stitchesDir, i));
+        }
     }
 
     private void writePackMcMeta(File resourcepackDir) throws Exception {

@@ -182,7 +182,7 @@ Supported mods:
 
 #### Iris/OptiFine shaders
 
-Shader packs replace core shaders, so players using Iris or OptiFine with a shader pack need the [Stitch](https://github.com/AshleyThew/stitch) mod (0.6.4 or newer) to see the minimap. The resource pack already includes what Stitch needs (requires `resourcepack.copy-shaders: true`).
+They are not compatible by default. Compatibility can be added by installing [Stitch](https://github.com/AshleyThew/stitch) mod (0.6.4 or newer) mod on client side.  The resource pack already includes what Stitch needs (requires `resourcepack.copy-shaders: true` and `resourcepack.enable-stitch: true`).  
 For players without it, you can disable NMinimap for Iris users with [NMinimapIrisBlocker](https://github.com/NezuShin/NMinimapIrisBlocker).  
 Also, immediatelyfast mod support can't be supported by shader since 26.3.
 
@@ -313,6 +313,7 @@ public void drawFrame(AsyncFrameRenderEvent e) {
 - [DEMEMZEA](https://github.com/DEMEMZEA) - Help with readme
 - [Meisosi](https://github.com/meisosi) - Plugin development, `underground-layers` feature
 - [RBLKtenarios](https://github.com/RBLKtenarios) - Greek translation
+- [Ashley Thew](https://github.com/AshleyThew) - Iris/Optifine support via his [Stitch](https://github.com/AshleyThew/stitch) 
 
 
 ###  Looking for affordable and powerful Server hosting?

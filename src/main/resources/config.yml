@@ -313,6 +313,9 @@ resourcepack:
   #Set this to false if you are manually editing shaders. Otherwise, files will be rewritten.
   #Some other config settings such as map-pixel-size and map-display requires this one to be true to change shader's config files
   copy-shaders: true
+  #Copy shaders for Stitch mod? This needed to support Iris/OptiFine. Only work when Stitch installed on client too.
+  #https://github.com/AshleyThew/stitch
+  enable-stitch: true
   #where to copy resourcepack folder after building font files?
   copy-destinations: []
   #    - 'PackMerger/packs/nminimap'
