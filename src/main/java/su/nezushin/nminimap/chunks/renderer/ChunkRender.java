@@ -1,6 +1,6 @@
 package su.nezushin.nminimap.chunks.renderer;
 
-import org.bukkit.Chunk;
+import org.bukkit.ChunkSnapshot;
 import org.bukkit.Material;
 import su.nezushin.nminimap.NMinimap;
 import su.nezushin.nminimap.chunks.BlockDataInfo;
@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
 public class ChunkRender {
@@ -28,7 +29,13 @@ public class ChunkRender {
 
     public void renderChunk(ChunkEntry chunk) {
         var chunkManager = NMinimap.getInstance().getChunkManager();
-        CompletableFuture<Chunk> futureChunk = ChunkLoadingUtil.getChunkAt(chunk.getWorld(), chunk.x(), chunk.z());
+        var world = chunk.getWorld();
+        if (world == null) {
+            chunkManager.finishChunkJob(chunk);
+            return;
+        }
+
+        CompletableFuture<Supplier<ChunkSnapshot>> futureChunk = ChunkLoadingUtil.getChunkSnapshotAt(world, chunk.x(), chunk.z());
 
         futureChunk.whenComplete((c, ex) -> {
             if (ex != null) {
@@ -38,17 +45,22 @@ public class ChunkRender {
                 return;
             }
 
+            if (c == null) {
+                chunkManager.finishChunkJob(chunk);
+                return;
+            }
+
             try {
                 NMinimap.async(() -> {
                     try {
-                        var hasCeiling = c.getWorld().hasCeiling();
-                        int minY = PerWorldSettingsUtil.getMinY(c.getWorld());
-                        boolean skipCeiling = PerWorldSettingsUtil.getSkipCeiling(c.getWorld());
-                        Set<Material> ceilingBlocks = PerWorldSettingsUtil.getCeilingBlocks(c.getWorld());
-                        var chunkSnapshot = c.getChunkSnapshot(true, false, false);
+                        var hasCeiling = world.hasCeiling();
+                        int minY = PerWorldSettingsUtil.getMinY(world);
+                        boolean skipCeiling = PerWorldSettingsUtil.getSkipCeiling(world);
+                        Set<Material> ceilingBlocks = PerWorldSettingsUtil.getCeilingBlocks(world);
+                        var chunkSnapshot = c.get();
 
                         // Inclusive block Y; default config max is unbounded, so clamp to the world
-                        int maxY = Math.min(PerWorldSettingsUtil.getMaxY(c.getWorld()), c.getWorld().getMaxHeight() - 1);
+                        int maxY = Math.min(PerWorldSettingsUtil.getMaxY(world), world.getMaxHeight() - 1);
                         if (chunk.layer() != null)
                             maxY = Math.min(maxY, chunk.layer().renderFromY());
 
@@ -64,7 +76,7 @@ public class ChunkRender {
                             }
                         }
 
-                        var tile = bake(columns, TileBakeSettings.current(c.getWorld(), chunk.layer()));
+                        var tile = bake(columns, TileBakeSettings.current(world, chunk.layer()));
                         chunkManager.getLoadedTiles().put(chunk, tile);
                         chunkManager.getLastChunkUse().put(chunk, System.currentTimeMillis());
                         chunkManager.getChunkCache().saveToCache(chunk, tile);

@@ -36,7 +36,7 @@ public class Config {
             resourcepackCopyMarkers = true, resourcepackCopyFrames = true, resourcepackCopyShaders = true,
             scaleUsePermission, defaultEnableAnyway, defaultRightSide, defaultRound, defaultEnableMobRadar, renderNewChunks, disableModMapActivated,
             disableModMapAlways, enableModVoxelMap, enableModXaerosMap, enableModJourneyMap, skipCeiling, allowModRadar,
-            packEnable1_21_11, packEnable26_1, packEnable26_2, packEnable26_3, packMcMetaChangeEnabled, checkForUpdates, cacheValidateWorlds, packUseFormats, cacheDeleteIfReadFailed,
+            packEnable1_21_11, packEnable26_1, packEnable26_2, packEnable26_3, packEnable26_4, packEnableStitch, packMcMetaChangeEnabled, checkForUpdates, cacheValidateWorlds, packUseFormats, cacheDeleteIfReadFailed,
             useDisallowedWorldsRegex, anotherPlayerMarkerHideInvisibilityPotionEffect, anotherPlayerMarkerHidePermission, allowMobRadar, mobRadarUsePermission,
             commandPermissionUse, commandPermissionApplyToMinimap, keepUprightForPlayerMarker;
 
@@ -238,6 +238,9 @@ public class Config {
         packEnable26_1 = config.getBoolean("resourcepack.pack-mcmeta.overlays.enable-26-1", true);
         packEnable26_2 = config.getBoolean("resourcepack.pack-mcmeta.overlays.enable-26-2", true);
         packEnable26_3 = config.getBoolean("resourcepack.pack-mcmeta.overlays.enable-26-3", true);
+        packEnable26_4 = config.getBoolean("resourcepack.pack-mcmeta.overlays.enable-26-4", true);
+
+        packEnableStitch = config.getBoolean("resourcepack.enable-stitch", true);
 
 
         packMcMetaChangeEnabled = config.getBoolean("resourcepack.pack-mcmeta.enable");
@@ -346,6 +349,8 @@ public class Config {
                 NMinimap.getInstance().getLogger().severe("Icon " + marker.marker().getIcon() + " is not found for static marker " + marker.name() + "!");
                 return true;
             }
+            if (Bukkit.getWorld(marker.world()) == null)
+                NMinimap.getInstance().getLogger().warning("World " + marker.world() + " for static marker " + marker.name() + " is not loaded. The marker will appear once the world is loaded");
             return false;
         });
 
@@ -428,7 +433,8 @@ public class Config {
                                     (float) config.getDouble("static-markers." + i + ".yaw", 0),
                                     (float) config.getDouble("static-markers." + i + ".pitch", 0)
                             )),
-                    i));
+                    i,
+                    config.getString("static-markers." + i + ".world", "world")));
         }
 
         return list;

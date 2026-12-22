@@ -20,7 +20,7 @@ Serverside minimap based on core shaders
 - Async work as much as possible
 - Map size up tp 127 x 127 pixels
 - Automatic resource pack build
-- Supported minecraft versions from 1.21.11 to 26.3
+- Supported minecraft versions from 1.21.11 to 26.4
 - Configurable mob and player radar
 
 ### Supported server platforms
@@ -180,9 +180,10 @@ Supported mods:
 - [JourneyMap](https://modrinth.com/mod/journeymap)
 - Another mods do not have such functionality, or it is not documented. 
 
-#### Iris/OptiFine shaders incompatibility
+#### Iris/OptiFine shaders
 
-Compatibility cannot be added because Iris don't use core shaders. You can disable NMinimap for users with Iris using [NMinimapIrisBlocker](https://github.com/NezuShin/NMinimapIrisBlocker).  
+They are not compatible by default. Compatibility can be added by installing [Stitch](https://github.com/AshleyThew/stitch) mod (0.6.4 or newer) mod on client side.  The resource pack already includes what Stitch needs (requires `resourcepack.copy-shaders: true` and `resourcepack.enable-stitch: true`).  
+For players without it, you can disable NMinimap for Iris users with [NMinimapIrisBlocker](https://github.com/NezuShin/NMinimapIrisBlocker).  
 Also, immediatelyfast mod support can't be supported by shader since 26.3.
 
 ![](images/iris_blocker_showcase.png)
@@ -312,6 +313,7 @@ public void drawFrame(AsyncFrameRenderEvent e) {
 - [DEMEMZEA](https://github.com/DEMEMZEA) - Help with readme
 - [Meisosi](https://github.com/meisosi) - Plugin development, `underground-layers` feature
 - [RBLKtenarios](https://github.com/RBLKtenarios) - Greek translation
+- [Ashley Thew](https://github.com/AshleyThew) - Iris/Optifine support via his [Stitch](https://github.com/AshleyThew/stitch) 
 
 
 ###  Looking for affordable and powerful Server hosting?

@@ -190,7 +190,9 @@ public class RenderUtil {
      * Floor and top are taken from {@code anchor}.
      */
     public static BlockDataInfo getMostCommonBlockData(List<BlockDataInfo>[] columns, int x, int z, int scale, BlockDataInfo anchor) {
-        Map<Color, Integer> map = new HashMap<>();
+        // Insertion-ordered so ties go to the first color seen. HashMap order depends on
+        // Color.hashCode(), which changes on every JVM start.
+        Map<Color, Integer> map = new LinkedHashMap<>();
         Map<Color, Integer> drawY = new HashMap<>();
         Map<Color, Integer> waterDepth = new HashMap<>();
         for (var i = 0; i < scale; i++)
@@ -205,7 +207,14 @@ public class RenderUtil {
                     drawY.put(color, info.drawY());
                     waterDepth.put(color, Math.max(info.waterDepth(), waterDepth.getOrDefault(color, 0)));
                 }
-        var data = map.entrySet().stream().sorted(Map.Entry.comparingByValue(Comparator.reverseOrder())).map(Map.Entry::getKey).findFirst().orElse(null);
+        Color data = null;
+        int bestCount = 0;
+        for (var entry : map.entrySet()) {
+            if (entry.getValue() > bestCount) { // strict '>' keeps the first-seen colour on a tie
+                bestCount = entry.getValue();
+                data = entry.getKey();
+            }
+        }
         if (data == null)
             return EMPTY_BLOCK;
 

@@ -90,8 +90,8 @@ public class ResourcepackManager {
 
         if (Config.resourcepackCopyFrames)
             for (var i : new String[]{"compass", "default_round", "default_square", "inventory_background",
-            "inventory_round", "inventory_square", "map_round", "map_square"})
-                    Config.copyDefaults("defaults/frames/" + i + ".png", new File(framesDir, i + ".png"), false);
+                    "inventory_round", "inventory_square", "map_round", "map_square"})
+                Config.copyDefaults("defaults/frames/" + i + ".png", new File(framesDir, i + ".png"), false);
 
     }
 
@@ -118,18 +118,33 @@ public class ResourcepackManager {
             Config.copyDefaults("defaults/shaders/core/v26_3/text.vsh", new File(resourcepackDir, "nminimap_26_3/assets/minecraft/shaders/core/text.vsh"), true);
         }
 
+        if (Config.packEnable26_4) {
+            Config.copyDefaults("defaults/shaders/core/v26_4/text.fsh", new File(resourcepackDir, "nminimap_26_4/assets/minecraft/shaders/core/text.fsh"), true);
+            Config.copyDefaults("defaults/shaders/core/v26_4/text.vsh", new File(resourcepackDir, "nminimap_26_4/assets/minecraft/shaders/core/text.vsh"), true);
+        }
+
         //Config.copyDefaults("defaults/shaders/include/config.glsl", new File(nminimapShadersDir, "include/config.glsl"), true);
         Config.copyDefaults("defaults/shaders/include/vertex_body.glsl", new File(nminimapShadersDir, "include/vertex_body.glsl"), true);
         Config.copyDefaults("defaults/shaders/include/vertex_utils.glsl", new File(nminimapShadersDir, "include/vertex_utils.glsl"), true);
         Config.copyDefaults("defaults/shaders/include/fragment_body.glsl", new File(nminimapShadersDir, "include/fragment_body.glsl"), true);
 
-        Files.write(Config.getResourceAsString("defaults/shaders/include/config.glsl")
-                        .replace("{content}", String.valueOf(Config.mapPixelSize))
-                        .replace("{offset-x}", String.valueOf(Config.mapDisplayOffsetX))
-                        .replace("{offset-y}", String.valueOf(Config.mapDisplayOffsetY))
-                        .replace("{scale}", String.valueOf(Config.mapDisplayScale))
-                        .getBytes(StandardCharsets.UTF_8),
-                new File(nminimapShadersDir, "include/config.glsl"));
+        var config = Config.getResourceAsString("defaults/shaders/include/config.glsl")
+                .replace("{content}", String.valueOf(Config.mapPixelSize))
+                .replace("{offset-x}", String.valueOf(Config.mapDisplayOffsetX))
+                .replace("{offset-y}", String.valueOf(Config.mapDisplayOffsetY))
+                .replace("{scale}", String.valueOf(Config.mapDisplayScale));
+
+        Files.write(config.getBytes(StandardCharsets.UTF_8), new File(nminimapShadersDir, "include/config.glsl"));
+
+
+        if (Config.packEnableStitch) {
+            //Stitch mod (https://github.com/AshleyThew/stitch) weaves these into Iris/OptiFine shader packs. They can't include files, so config goes on top
+            var stitchesDir = new File(namespaceDir, "stitches");
+            Config.copyDefaults("defaults/stitches/minimap.json", new File(stitchesDir, "minimap.json"), true);
+            for (var i : new String[]{"minimap.vert.glsl", "minimap.frag.glsl"})
+                Files.write((config + "\n" + Config.getResourceAsString("defaults/stitches/" + i)).getBytes(StandardCharsets.UTF_8),
+                        new File(stitchesDir, i));
+        }
     }
 
     private void writePackMcMeta(File resourcepackDir) throws Exception {
@@ -141,7 +156,9 @@ public class ResourcepackManager {
         if (Config.packEnable26_2)
             packOverlays.add(new PackMcMeta.Overlay("nminimap_26_2", 88, 97, Config.packUseFormats ? new int[]{88, 97} : null));
         if (Config.packEnable26_3)
-            packOverlays.add(new PackMcMeta.Overlay("nminimap_26_3", 97, 9999, Config.packUseFormats ? new int[]{97, 9999} : null));
+            packOverlays.add(new PackMcMeta.Overlay("nminimap_26_3", 97, 103, Config.packUseFormats ? new int[]{97, 103} : null));
+        if (Config.packEnable26_4)
+            packOverlays.add(new PackMcMeta.Overlay("nminimap_26_4", 104, 9999, Config.packUseFormats ? new int[]{104, 9999} : null));
 
         Files.write(new GsonBuilder().setPrettyPrinting().create().toJson(
                 new PackMcMeta(
