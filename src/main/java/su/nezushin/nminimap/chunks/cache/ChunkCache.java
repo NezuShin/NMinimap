@@ -139,18 +139,22 @@ public class ChunkCache {
                         return;
                     }
 
+                    boolean outdated = false;
                     try (var is = new GZIPInputStream(new FileInputStream(file))) {
                         var tile = MapDataUtil.readTile(is);
-                        // Master files have no bake recipe; a current file must still match the config.
+                        // Re-render outdated or legacy master (baked == null) tiles when enabled.
                         var baked = tile.bakeSettings();
-                        if (baked != null) {
+                        if (Config.cacheReRenderWhenConfigChanged) {
                             var world = chunk.getWorld();
-                            if (world == null || !baked.equals(TileBakeSettings.current(world, chunk.layer())))
-                                throw new IOException("Tile bake settings do not match current render settings");
+                            if (baked == null || world == null || !baked.equals(TileBakeSettings.current(world, chunk.layer()))) {
+                                outdated = true;
+                            }
                         }
-                        chunkManager.getLoadedTiles().put(chunk, tile);
-                        chunkManager.getLastChunkUse().put(chunk, System.currentTimeMillis());
-                        loaded = true;
+                        if (!outdated) {
+                            chunkManager.getLoadedTiles().put(chunk, tile);
+                            chunkManager.getLastChunkUse().put(chunk, System.currentTimeMillis());
+                            loaded = true;
+                        }
                     } catch (FileNotFoundException ex) {//?!
                         cachedFiles.remove(chunk);
                     } catch (Exception ex) {
@@ -164,6 +168,15 @@ public class ChunkCache {
                         cachedFiles.remove(chunk);//prevent another failed load try
                         NMinimap.getInstance().getLogger().log(Level.WARNING,
                                 "Failed to load chunk tile from cache (will re-render): " + file.getName() + " — " + ex.getMessage());
+                    }
+                    if (outdated) {
+                        try {
+                            if (file.exists())
+                                file.delete();
+                        } catch (Exception ex2) {
+                            NMinimap.getInstance().getLogger().log(Level.SEVERE, "Failed to delete outdated cache file " + file, ex2);
+                        }
+                        cachedFiles.remove(chunk);
                     }
                 }
             } finally {

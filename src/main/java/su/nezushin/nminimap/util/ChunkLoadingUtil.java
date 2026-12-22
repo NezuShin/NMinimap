@@ -4,6 +4,7 @@ import org.bukkit.Chunk;
 import org.bukkit.ChunkSnapshot;
 import org.bukkit.World;
 import su.nezushin.nminimap.NMinimap;
+import su.nezushin.nminimap.util.config.Config;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -67,6 +68,6 @@ public class ChunkLoadingUtil {
     }
 
     private static ChunkSnapshot takeSnapshot(Chunk chunk) {
-        return chunk.getChunkSnapshot(true, false, false);
+        return chunk.getChunkSnapshot(true, Config.blockColorProvider.usesBiomes(), false);
     }
 }

@@ -1,15 +1,45 @@
 // The minimap under shader packs (Stitch mod): include/fragment_body.glsl ported to the stitch interface.
 // The plugin puts config.glsl's defines above this when it writes the resourcepack.
-// custom: 1 square map, 2 round map, 3 round border, 4 square border, 5 marker, 0 not the minimap's
+// custom: 1 square map, 2 round map, 3 round border, 4 square border, 5 marker, 6 RGB square map, 7 RGB round map, 0 not the minimap's
 
 #define PI 3.14159
 
 vec4 minimap(vec4 color) {
     if (
         (custom == 1 && (uvCoord.x < 1.0 || uvCoord.y < 1.0 || uvCoord.x > MAP_CONTENT_SIZE+1 || uvCoord.y > MAP_CONTENT_SIZE+1)) ||
-        (custom == 2 && length(uvCoord - 1 - MAP_CROP_RADIUS) > MAP_CROP_RADIUS)
+        ((custom == 2 || custom == 7) && length(uvCoord - 1 - MAP_CROP_RADIUS) > MAP_CROP_RADIUS)
     )
         return vec4(0);
+    else if (custom == 6 || custom == 7) // 24-bit RGB map (2x2 texels per screen pixel)
+    {
+        ivec2 lp = clamp(ivec2(floor(uvCoord - 1.0 - box.zw)), ivec2(0), ivec2(b_meta.xy));
+        ivec2 base = ivec2(box.xy) + ivec2(lp.x * 2, (lp.y + 1) * 2);
+        vec4 t00 = stitch_texel_fetch(base);
+        if (t00.a < 0.5)
+            return vec4(0);
+
+        vec4 t10 = stitch_texel_fetch(base + ivec2(1, 0));
+        vec4 t01 = stitch_texel_fetch(base + ivec2(0, 1));
+        vec4 t11 = stitch_texel_fetch(base + ivec2(1, 1));
+
+        ivec3 c00 = ivec3(round(t00.rgb * 255.0));
+        ivec3 c10 = ivec3(round(t10.rgb * 255.0));
+        ivec3 c01 = ivec3(round(t01.rgb * 255.0));
+        ivec3 c11 = ivec3(round(t11.rgb * 255.0));
+
+        int v0 = (c00.r * 3 + c00.g + c00.b) & 63;
+        int v1 = (c10.r * 3 + c10.g + c10.b) & 63;
+        int v2 = (c01.r * 3 + c01.g + c01.b) & 63;
+        int v3 = (c11.r * 3 + c11.g + c11.b) & 63;
+
+        int rgb24 = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3;
+        return vec4(
+            float((rgb24 >> 16) & 255) / 255.0,
+            float((rgb24 >> 8) & 255) / 255.0,
+            float(rgb24 & 255) / 255.0,
+            1.0
+        );
+    }
     else if (custom == 3) //Round border
     {
         int partCount = int(ceil(b_meta.x / 256));

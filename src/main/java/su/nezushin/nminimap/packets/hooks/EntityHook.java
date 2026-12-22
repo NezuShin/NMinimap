@@ -25,7 +25,11 @@ public interface EntityHook {
 
     public void removeEntities(Player p, int... ids);
 
-    public void sendMapData(Player p, int mapId, int scale, byte[] mapData);
+    public default void sendMapData(Player p, int mapId, int scale, byte[] mapData) {
+        sendMapData(p, mapId, scale, 128, 128, mapData);
+    }
+
+    public void sendMapData(Player p, int mapId, int scale, int width, int height, byte[] mapData);
 
     public void sendMarkerData(Player p, int id, Component markerData);
 

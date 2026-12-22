@@ -1,0 +1,28 @@
+# Biome colormap & climate configuration for NMinimap.
+#
+# All vanilla biomes are loaded automatically from the server JAR's
+# data/minecraft/worldgen/biome/*.json.
+# Add entries here to assign custom colormap PNG files or set temperature/downfall
+# for custom datapack biomes (e.g. Terralith).
+#
+# Colormap PNGs are loaded from plugins/NMinimap/colors/colormaps/.
+
+default:
+  temperature: 0.5
+  downfall: 0.5
+  colormaps:
+    grass: "grass.png"
+    foliage: "foliage.png"
+    dry-foliage: "dry_foliage.png"
+
+biomes: {}
+  # Example custom biome / colormap assignment:
+  # "terralith:autumn_forest":
+  #   temperature: 0.6
+  #   downfall: 0.5
+  #   grass-modifier: none      # none | swamp | dark_forest
+  #   colormaps:                # Custom PNGs inside colors/colormaps/
+  #     grass: "autumn_grass.png"
+  #     foliage: "autumn_foliage.png"
+  #     dry-foliage: "dry_foliage.png"
+  #     water: "custom_water.png"

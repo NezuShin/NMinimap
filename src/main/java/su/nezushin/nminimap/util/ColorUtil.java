@@ -23,6 +23,7 @@ public class ColorUtil {
     private static final Map<Integer, Byte> colorMap;
 
     private static final Map<Color, Byte> colorDistanceCache = new ConcurrentHashMap<>();
+    private static final Map<Integer, Byte> rgbDistanceCache = new ConcurrentHashMap<>();
     /** Darkened palette per darken factor, keyed by the factor's float bits. */
     private static final Map<Integer, byte[]> darkenTables = new ConcurrentHashMap<>();
 
@@ -36,7 +37,101 @@ public class ColorUtil {
      */
     public static void clearColorCache(){
         colorDistanceCache.clear();
+        rgbDistanceCache.clear();
         darkenTables.clear();
+    }
+
+    /** Converts a vanilla map palette byte to 24-bit RGB ({@code 0x00RRGGBB}), or {@code 0} if transparent. */
+    public static int paletteByteToRgb(byte paletteByte) {
+        int index = paletteByte & 0xFF;
+        if (index < 4 || index >= colors.length)
+            return 0;
+        return colors[index].asRGB();
+    }
+
+    /** Multiplies each channel of a 24-bit RGB color by {@code multiplier / 255}. */
+    public static int shadeRgb(int rgb24, int multiplier) {
+        if (multiplier >= 255)
+            return rgb24 & 0xFFFFFF;
+        int r = (((rgb24 >> 16) & 0xFF) * multiplier) / 255;
+        int g = (((rgb24 >> 8) & 0xFF) * multiplier) / 255;
+        int b = ((rgb24 & 0xFF) * multiplier) / 255;
+        return (r << 16) | (g << 8) | b;
+    }
+
+    /** Vanilla water depth shading in RGB; tagged {@link LayerData#ALPHA_PRESHADED} so hillshade skips it. */
+    public static int waterShadeRgb(int rgb24, int waterDepth, int parity) {
+        double diff = waterDepth * 0.1 + parity * 0.2;
+        int mult;
+        if (diff < 0.5)
+            mult = 255;
+        else if (diff > 0.9)
+            mult = 180;
+        else
+            mult = 220;
+        return LayerData.ALPHA_PRESHADED | shadeRgb(rgb24, mult);
+    }
+
+    /**
+     * Vanilla hillshade in RGB against the Y drawn north of it ({@link LayerData#NO_LAYER} north = flat).
+     * Pre-shaded colors ({@link LayerData#ALPHA_PRESHADED}) and {@code NO_LAYER} draw Ys are returned opaque as-is.
+     */
+    public static int hillshadeRgb(int argb, int y, int northY, int scale, int parity) {
+        if (argb == 0)
+            return 0;
+        if (y == LayerData.NO_LAYER || (argb & 0xFF000000) == LayerData.ALPHA_PRESHADED)
+            return 0xFF000000 | (argb & 0xFFFFFF);
+        double slope = northY == LayerData.NO_LAYER ? 0 : (y - northY) * 4.0 / (scale + 4);
+        double diff = slope + (parity - 0.5) * 0.4;
+        int mult;
+        if (diff > 0.6)
+            mult = 255;
+        else if (diff < -0.6)
+            mult = 180;
+        else
+            mult = 220;
+        return 0xFF000000 | shadeRgb(argb, mult);
+    }
+
+    /** Smoothly darkens an ARGB color by {@code darkenFactor} (0..1), preserving its alpha byte. */
+    public static int darkenRgb(int argb, float darkenFactor) {
+        if (argb == 0 || darkenFactor <= 0f)
+            return argb;
+        float factor = Math.max(0f, 1f - darkenFactor);
+        int a = argb & 0xFF000000;
+        int r = Math.min(255, Math.max(0, (int) (((argb >> 16) & 0xFF) * factor)));
+        int g = Math.min(255, Math.max(0, (int) (((argb >> 8) & 0xFF) * factor)));
+        int b = Math.min(255, Math.max(0, (int) ((argb & 0xFF) * factor)));
+        return a | (r << 16) | (g << 8) | b;
+    }
+
+    /** Allocation-free nearest vanilla map palette byte for a 24-bit RGB color ({@code 0x00RRGGBB}). */
+    public static byte getNearestColor(int rgb24) {
+        int key = rgb24 & 0xFFFFFF;
+        Byte exact = colorMap.get(key);
+        if (exact != null)
+            return exact;
+        Byte cached = rgbDistanceCache.get(key);
+        if (cached != null)
+            return cached;
+
+        int r1 = (key >> 16) & 0xFF;
+        int g1 = (key >> 8) & 0xFF;
+        int b1 = key & 0xFF;
+
+        int index = 4;
+        long best = Long.MAX_VALUE;
+        for (int i = 4; i < colors.length; i++) {
+            Color c2 = colors[i];
+            long distance = getDistanceRgb(r1, g1, b1, c2.getRed(), c2.getGreen(), c2.getBlue());
+            if (distance < best) {
+                best = distance;
+                index = i;
+            }
+        }
+        byte matched = (byte) index;
+        rgbDistanceCache.put(key, matched);
+        return matched;
     }
 
     public static byte withShade(byte mapColor, int shade) {
@@ -144,15 +239,19 @@ public class ColorUtil {
     }
 
     private static double getDistance(@NotNull Color c1, @NotNull Color c2) {
+        return getDistanceRgb(c1.getRed(), c1.getGreen(), c1.getBlue(), c2.getRed(), c2.getGreen(), c2.getBlue());
+    }
+
+    private static long getDistanceRgb(int r1, int g1, int b1, int r2, int g2, int b2) {
         // Paper start - Optimize color distance calculation by removing floating point math
-        int rsum = c1.getRed() + c2.getRed(); // Use sum instead of mean for no division
-        int r = c1.getRed() - c2.getRed();
-        int g = c1.getGreen() - c2.getGreen();
-        int b = c1.getBlue() - c2.getBlue();
+        long rsum = r1 + r2; // Use sum instead of mean for no division
+        long r = r1 - r2;
+        long g = g1 - g2;
+        long b = b1 - b2;
         // All weights are 512x their original to avoid floating point division
-        int weightR = 1024 + rsum;
-        int weightG = 2048;
-        int weightB = 1024 + (255 * 2 - rsum);
+        long weightR = 1024 + rsum;
+        long weightG = 2048;
+        long weightB = 1024 + (255 * 2 - rsum);
 
         // Division by 256 here is unnecessary as this won't change the result of the sort
         return weightR * r * r + weightG * g * g + weightB * b * b;

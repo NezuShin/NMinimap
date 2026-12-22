@@ -69,10 +69,10 @@ public class PacketEventsEntityHook implements EntityHook {
     }
 
     @Override
-    public void sendMapData(Player p, int mapId, int scale, byte[] mapData) {
+    public void sendMapData(Player p, int mapId, int scale, int width, int height, byte[] mapData) {
         PacketEventsUtil.sendPackets(p, new WrapperPlayServerMapData(mapId, (byte) scale, false,
                 false, Lists.newArrayList(),
-                128, 128, 0, 0, mapData));
+                width, height, 0, 0, mapData));
     }
 
     @Override

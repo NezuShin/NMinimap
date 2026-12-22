@@ -18,7 +18,7 @@ Serverside minimap based on core shaders
 - Scale of map from 1x (1 pixel = 1 block) to 8x (1 pixel = 8x8 blocks)
 - Map frames that can be switched in-game
 - Async work as much as possible
-- Map size up tp 127 x 127 pixels
+- Map size up tp 126 x 126 pixels
 - Automatic resource pack build
 - Supported minecraft versions from 1.21.11 to 26.4
 - Configurable mob and player radar
@@ -231,21 +231,20 @@ Draw on map and add markers. Both events being called on every map redraw.
 ```java
 @EventHandler
 public void drawDot(AsyncMapRenderEvent event){
-    byte[] mapData = event.getMapData();
+    MapCanvas canvas = event.getCanvas();
 
-    //middle of the map
-    int x = 64;
-    int y = 64;
+    // Draw a red pixel in the center of the map
+    canvas.setRgb(canvas.getCenterX(), canvas.getCenterY(), 255, 0, 0);
 
-    //Accepts only colors from ColorUtil.colors. Another values will result transparent color
-    mapData[x + (y * 128)] = ColorUtil.exactColor(ColorUtil.colors[10]);
+    // Draw at a world coordinate (0, 0)
+    int x = event.worldToCanvasX(0);
+    int y = event.worldToCanvasY(0);
+    canvas.setColor(x, y, Color.fromRGB(0, 255, 128));
 
-
-    int anotherX = 1;//first row is reserved for internal use. First **column** is disalbed for symmetry.  Displayed map has resolution 127 x 127
-    int anotherY = 1;
-
-    //Similar to deprecated MapPalette.matchColor(). Will find most nearest color.
-    mapData[anotherX + (anotherY * 128)] = ColorUtil.getNearestColor(Color.fromRGB(255, 0, 0));
+    // Or use standard Java Graphics2D (lazily backed by the same pixel array, auto-disposed)
+    Graphics2D g = canvas.getGraphics();
+    g.setColor(new java.awt.Color(0, 128, 255, 128));
+    g.fillOval(4, 4, 16, 16);
 }
 
 @EventHandler

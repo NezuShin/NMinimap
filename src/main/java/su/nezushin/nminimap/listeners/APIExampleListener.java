@@ -4,8 +4,8 @@ import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.map.MapPalette;
 import su.nezushin.nminimap.NMinimap;
+import su.nezushin.nminimap.api.MapCanvas;
 import su.nezushin.nminimap.api.events.AsyncFrameRenderEvent;
 import su.nezushin.nminimap.api.events.AsyncMapRenderEvent;
 import su.nezushin.nminimap.api.events.AsyncMarkerRenderEvent;
@@ -15,29 +15,28 @@ import su.nezushin.nminimap.frames.FrameManager;
 import su.nezushin.nminimap.markers.NMapMarker;
 import su.nezushin.nminimap.markers.impl.LocationMarker;
 import su.nezushin.nminimap.markers.impl.PositionMarker;
-import su.nezushin.nminimap.util.ColorUtil;
 
+import java.awt.Graphics2D;
 import java.util.List;
 
 public class APIExampleListener implements Listener {
 
     @EventHandler
     public void drawDot(AsyncMapRenderEvent event){
-        byte[] mapData = event.getMapData();
+        MapCanvas canvas = event.getCanvas();
 
-        //middle of the map
-        int x = 64;
-        int y = 64;
+        // Draw a red pixel in the center of the map
+        canvas.setRgb(canvas.getCenterX(), canvas.getCenterY(), 255, 0, 0);
 
-        //Accepts only colors from ColorUtil.colors. Another values will result transparent color
-        mapData[x + (y * 128)] = ColorUtil.exactColor(ColorUtil.colors[10]);
+        // Draw a Bukkit Color at a world coordinate
+        int wx = event.worldToCanvasX(0);
+        int wy = event.worldToCanvasY(0);
+        canvas.setColor(wx, wy, Color.fromRGB(0, 255, 128));
 
-
-        int anotherX = 1;//first line is reserved for internal use. Displayed map has resolution 127 x 128
-        int anotherY = 0;
-
-        //Similar to deprecated MapPalette.matchColor(). Will find most nearest color.
-        mapData[anotherX + (anotherY * 128)] = ColorUtil.getNearestColor(Color.fromRGB(255, 0, 0));
+        // Or use standard Java Graphics2D (lazily backed by the same pixel array)
+        Graphics2D g = canvas.getGraphics();
+        g.setColor(new java.awt.Color(0, 128, 255, 128));
+        g.fillOval(4, 4, 16, 16);
     }
 
     @EventHandler

@@ -10,6 +10,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.EntityType;
 import org.bukkit.util.NumberConversions;
 import su.nezushin.nminimap.NMinimap;
+import su.nezushin.nminimap.chunks.colors.BlockColorProvider;
+import su.nezushin.nminimap.chunks.colors.CustomBlockColorProvider;
+import su.nezushin.nminimap.chunks.colors.VanillaBlockColorProvider;
 import su.nezushin.nminimap.markers.impl.LocationMarker;
 import su.nezushin.nminimap.util.ChunkLoadingUtil;
 import su.nezushin.nminimap.util.PerWorldSettingsUtil;
@@ -36,9 +39,11 @@ public class Config {
             resourcepackCopyMarkers = true, resourcepackCopyFrames = true, resourcepackCopyShaders = true,
             scaleUsePermission, defaultEnableAnyway, defaultRightSide, defaultRound, defaultEnableMobRadar, renderNewChunks, disableModMapActivated,
             disableModMapAlways, enableModVoxelMap, enableModXaerosMap, enableModJourneyMap, skipCeiling, allowModRadar,
-            packEnable1_21_11, packEnable26_1, packEnable26_2, packEnable26_3, packEnable26_4, packEnableStitch, packMcMetaChangeEnabled, checkForUpdates, cacheValidateWorlds, packUseFormats, cacheDeleteIfReadFailed,
+            packEnable1_21_11, packEnable26_1, packEnable26_2, packEnable26_3, packEnable26_4, packEnableStitch, packMcMetaChangeEnabled, checkForUpdates, cacheValidateWorlds, packUseFormats, cacheDeleteIfReadFailed, cacheReRenderWhenConfigChanged = true,
             useDisallowedWorldsRegex, anotherPlayerMarkerHideInvisibilityPotionEffect, anotherPlayerMarkerHidePermission, allowMobRadar, mobRadarUsePermission,
-            commandPermissionUse, commandPermissionApplyToMinimap, keepUprightForPlayerMarker;
+            commandPermissionUse, commandPermissionApplyToMinimap, keepUprightForPlayerMarker, rgbMode = true;
+
+    public static volatile BlockColorProvider blockColorProvider = VanillaBlockColorProvider.INSTANCE;
 
     public static long availableDiskSpaceThreshold = 14L * 1024L * 1024L * 1024L,
             availableRamThreshold = 10L * 1024L * 1024L * 1024L,
@@ -126,6 +131,7 @@ public class Config {
 
         cacheValidateWorlds = config.getBoolean("cache.validate-worlds", false);
         cacheDeleteIfReadFailed = config.getBoolean("cache.delete-if-read-failed", true);
+        cacheReRenderWhenConfigChanged = config.getBoolean("cache.re-render-when-config-changed", true);
 
         cacheLoadDelay = config.getInt("cache.load-delay", 0);
 
@@ -133,6 +139,8 @@ public class Config {
         availableRamThreshold = parseSize(config.getString("cache.available-ram-threshold", "10G"));
 
         mapId = config.getInt("map-id", 0);
+        rgbMode = config.getBoolean("rgb-mode", true);
+        blockColorProvider = loadCustomColorProvider();
 
         mapRenderInterval = config.getInt("player-render-interval", 1);
 
@@ -246,7 +254,8 @@ public class Config {
         packMcMetaChangeEnabled = config.getBoolean("resourcepack.pack-mcmeta.enable");
         packUseFormats = config.getBoolean("resourcepack.pack-mcmeta.use-formats", false);
 
-        mapPixelSize = Math.max(Math.min(config.getInt("map-pixel-size", 127), 127), 10);
+        int maxPixelSize = rgbMode ? 126 : 127;
+        mapPixelSize = Math.max(Math.min(config.getInt("map-pixel-size", maxPixelSize), maxPixelSize), 10);
 
         mapDisplayOffsetX = config.getInt("map-display.offset.x", 60);
         mapDisplayOffsetY = config.getInt("map-display.offset.y", 60);
@@ -277,6 +286,32 @@ public class Config {
         cacheFolder.mkdirs();
 
         Message.load();
+    }
+
+    public static int getRequiredMapCount() {
+        return (rgbMode && mapPixelSize > 63) ? 4 : 1;
+    }
+
+    private static BlockColorProvider loadCustomColorProvider() {
+        var plugin = NMinimap.getInstance();
+        var colorsDir = new File(plugin.getDataFolder(), "colors");
+        var colormapsDir = new File(colorsDir, "colormaps");
+        colormapsDir.mkdirs();
+
+        copyDefaults("defaults/colors/blocks.yml", new File(colorsDir, "blocks.yml"), false);
+        copyDefaults("defaults/colors/biomes.yml", new File(colorsDir, "biomes.yml"), false);
+        copyDefaults("defaults/colors/colormaps/grass.png", new File(colormapsDir, "grass.png"), false);
+        copyDefaults("defaults/colors/colormaps/foliage.png", new File(colormapsDir, "foliage.png"), false);
+        copyDefaults("defaults/colors/colormaps/dry_foliage.png", new File(colormapsDir, "dry_foliage.png"), false);
+
+        try {
+            var provider = CustomBlockColorProvider.load(colorsDir, plugin.getLogger());
+            plugin.getLogger().info("Loaded custom block colors (" + provider.getRuleCount() + " block rules, id=" + provider.id() + ")");
+            return provider;
+        } catch (Exception ex) {
+            plugin.getLogger().warning("Failed to load custom block colors, falling back to vanilla: " + ex.getMessage());
+            return VanillaBlockColorProvider.INSTANCE;
+        }
     }
 
     public static String getResourceAsString(String resourcePath) {

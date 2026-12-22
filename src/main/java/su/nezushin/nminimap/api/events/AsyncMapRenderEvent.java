@@ -3,31 +3,47 @@ package su.nezushin.nminimap.api.events;
 import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
 import org.jetbrains.annotations.NotNull;
+import su.nezushin.nminimap.api.MapCanvas;
 import su.nezushin.nminimap.player.NMapPlayer;
 
 public class AsyncMapRenderEvent extends Event {
     private static final HandlerList handlerList = new HandlerList();
 
-    private NMapPlayer player;
+    private final NMapPlayer player;
+    private final MapCanvas canvas;
+    private final int centerWorldX;
+    private final int centerWorldZ;
+    private final int scale;
 
-    private byte[] mapData;
-
-    public AsyncMapRenderEvent(NMapPlayer player, byte[] mapData) {
+    public AsyncMapRenderEvent(NMapPlayer player, MapCanvas canvas, int centerWorldX, int centerWorldZ, int scale) {
         super(true);
         this.player = player;
-        this.mapData = mapData;
+        this.canvas = canvas;
+        this.centerWorldX = centerWorldX;
+        this.centerWorldZ = centerWorldZ;
+        this.scale = scale;
     }
 
     public NMapPlayer getPlayer() {
         return player;
     }
 
-    public byte[] getMapData() {
-        return mapData;
+    public MapCanvas getCanvas() {
+        return canvas;
     }
 
-    public void setMapData(byte[] mapData) {
-        this.mapData = mapData;
+    public int getScale() {
+        return scale;
+    }
+
+    /** Converts a world block X coordinate to the corresponding canvas X pixel (may be outside canvas bounds). */
+    public int worldToCanvasX(int worldX) {
+        return Math.floorDiv(worldX - centerWorldX, scale) + canvas.getCenterX();
+    }
+
+    /** Converts a world block Z coordinate to the corresponding canvas Y pixel (may be outside canvas bounds). */
+    public int worldToCanvasY(int worldZ) {
+        return Math.floorDiv(worldZ - centerWorldZ, scale) + canvas.getCenterY();
     }
 
     @Override

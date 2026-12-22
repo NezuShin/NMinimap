@@ -1,5 +1,11 @@
-#Vanilla map id for plugin to work with
+#Vanilla map id for plugin to work with.
+#When rgb-mode is true and map-pixel-size > 63, 4 consecutive map ids are used (map-id .. map-id + 3).
 map-id: 0
+
+#Use full 24-bit RGB encoding (2x2 map texels per minimap pixel) instead of the 61-color vanilla map palette?
+# - true: full RGB support. Uses 1 map when map-pixel-size <= 63, or 4 maps when 64..126.
+# - false: classic 1-map vanilla palette fallback (lower bandwidth for large maps, supports up to 127).
+rgb-mode: true
 
 #Map is rendered and cached by chunks
 #Every rendered chunk must have representation in ram to be displayed on map
@@ -23,6 +29,8 @@ cache:
   validate-worlds: false
   #Delete cached tile file if it is not readable?
   delete-if-read-failed: true
+  #Re-render cached tiles automatically when render or color config changes?
+  re-render-when-config-changed: true
 
 
 #How many chunks can be rendered simultaneously?
@@ -48,10 +56,10 @@ command-permission:
   apply-to-minimap: false
 
 
-#Map size in pixels. Minimum value is 10; Maximum is 127
+#Map size in pixels. Minimum value is 10; Maximum is 126 in rgb-mode (127 when rgb-mode is false).
 #The value is baked into shader, so changing it will require re-applying the resource pack.
 #Also, this setting will not apply if resourcepack.copy-shaders set to false.
-map-pixel-size: 127
+map-pixel-size: 126
 
 #Settings for shader to display the map on screen.
 #These values are baked into the shader, so changing them will require re-applying the resource pack.
@@ -98,6 +106,9 @@ multi-layer-render:
     - AZALEA_LEAVES
     - FLOWERING_AZALEA_LEAVES
     - PALE_OAK_LEAVES
+    - ORANGE_POPLAR_LEAVES
+    - RED_POPLAR_LEAVES
+    - YELLOW_POPLAR_LEAVES
     - OAK_LOG
     - SPRUCE_LOG
     - BIRCH_LOG
@@ -107,6 +118,7 @@ multi-layer-render:
     - MANGROVE_LOG
     - CHERRY_LOG
     - PALE_OAK_LOG
+    - POPLAR_LOG
     - OAK_WOOD
     - SPRUCE_WOOD
     - BIRCH_WOOD
@@ -116,6 +128,7 @@ multi-layer-render:
     - MANGROVE_WOOD
     - CHERRY_WOOD
     - PALE_OAK_WOOD
+    - POPLAR_WOOD
     - MANGROVE_ROOTS
     - RED_MUSHROOM_BLOCK
     - BROWN_MUSHROOM_BLOCK

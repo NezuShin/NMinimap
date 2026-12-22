@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
 import su.nezushin.nminimap.NMinimap;
+import su.nezushin.nminimap.packets.encoding.MapPacketData;
 import su.nezushin.nminimap.packets.hooks.EntityHook;
 import su.nezushin.nminimap.packets.hooks.PassengerHook;
 import su.nezushin.nminimap.packets.hooks.impl.PacketEventsEntityHook;
@@ -33,11 +34,18 @@ public class PacketManager {
     private PassengerHook passengerHook;
 
 
-    private int markerEntityId, facingMarkerEntityId, upItemFrameEntityId, downItemFrameEntityId, facingItemFrameEntityId;
+    private int markerEntityId, facingMarkerEntityId;
 
     private int mapId;
+    private int mapCount;
 
-    private ItemStack mapItem;
+    private int[] upItemFrameEntityIds = new int[0];
+    private int[] downItemFrameEntityIds = new int[0];
+    private int[] facingItemFrameEntityIds = new int[0];
+    private int[] passengerEntityIds = new int[0];
+    private int[] allEntityIds = new int[0];
+
+    private ItemStack[] mapItems = new ItemStack[0];
 
     private final Set<Player> trackedPlayers = ConcurrentHashMap.newKeySet();
 
@@ -62,16 +70,42 @@ public class PacketManager {
 
 
         this.mapId = Config.mapId;
+        this.mapCount = Config.getRequiredMapCount();
 
 
         SchedulerUtil.getScheduler().sync(() -> {
                     this.markerEntityId = SpigotEntityIdUtil.nextEntityId();
                     this.facingMarkerEntityId = SpigotEntityIdUtil.nextEntityId();
-                    this.upItemFrameEntityId = SpigotEntityIdUtil.nextEntityId();
-                    this.downItemFrameEntityId = SpigotEntityIdUtil.nextEntityId();
-                    this.facingItemFrameEntityId = SpigotEntityIdUtil.nextEntityId();
 
-                    mapItem = VanillaMapUtil.createItem(mapId);
+                    this.upItemFrameEntityIds = new int[mapCount];
+                    this.downItemFrameEntityIds = new int[mapCount];
+                    this.facingItemFrameEntityIds = new int[mapCount];
+                    this.mapItems = new ItemStack[mapCount];
+                    this.passengerEntityIds = new int[mapCount * 2 + 1];
+                    this.allEntityIds = new int[mapCount * 3 + 2];
+
+                    int pIdx = 0;
+                    int aIdx = 0;
+                    for (int i = 0; i < mapCount; i++) {
+                        int upId = SpigotEntityIdUtil.nextEntityId();
+                        int downId = SpigotEntityIdUtil.nextEntityId();
+                        int facingId = SpigotEntityIdUtil.nextEntityId();
+
+                        upItemFrameEntityIds[i] = upId;
+                        downItemFrameEntityIds[i] = downId;
+                        facingItemFrameEntityIds[i] = facingId;
+                        mapItems[i] = VanillaMapUtil.createItem(mapId + i);
+
+                        passengerEntityIds[pIdx++] = upId;
+                        passengerEntityIds[pIdx++] = downId;
+
+                        allEntityIds[aIdx++] = upId;
+                        allEntityIds[aIdx++] = downId;
+                        allEntityIds[aIdx++] = facingId;
+                    }
+                    passengerEntityIds[pIdx] = markerEntityId;
+                    allEntityIds[aIdx++] = markerEntityId;
+                    allEntityIds[aIdx] = facingMarkerEntityId;
 
 
                     SchedulerUtil.getScheduler().async(this::tickTrackedPlayers, 1, 1);
@@ -94,14 +128,19 @@ public class PacketManager {
      * @param p Player
      */
     public void spawnEntities(Player p) {
-        entityHook.spawnItemFrame(p, upItemFrameEntityId, mapItem, false);
-        entityHook.spawnItemFrame(p, downItemFrameEntityId, mapItem, true);
-        entityHook.spawnItemFrame(p, facingItemFrameEntityId, mapItem, true);
+        if (mapItems.length == 0)
+            return;
+
+        for (int i = 0; i < mapItems.length; i++) {
+            entityHook.spawnItemFrame(p, upItemFrameEntityIds[i], mapItems[i], false);
+            entityHook.spawnItemFrame(p, downItemFrameEntityIds[i], mapItems[i], true);
+            entityHook.spawnItemFrame(p, facingItemFrameEntityIds[i], mapItems[i], true);
+        }
 
         entityHook.spawnMarker(p, markerEntityId);
         entityHook.spawnMarker(p, facingMarkerEntityId);
 
-        passengerHook.updatePassengers(p, upItemFrameEntityId, downItemFrameEntityId, markerEntityId);
+        passengerHook.updatePassengers(p, passengerEntityIds);
 
         trackedPlayers.add(p);
     }
@@ -119,12 +158,17 @@ public class PacketManager {
     }
 
     private void respawnItemFrames(Player p) {
-        entityHook.spawnItemFrame(p, upItemFrameEntityId, mapItem, false);
-        entityHook.spawnItemFrame(p, downItemFrameEntityId, mapItem, true);
-        entityHook.spawnItemFrame(p, facingItemFrameEntityId, mapItem, true);
+        if (mapItems.length == 0)
+            return;
+
+        for (int i = 0; i < mapItems.length; i++) {
+            entityHook.spawnItemFrame(p, upItemFrameEntityIds[i], mapItems[i], false);
+            entityHook.spawnItemFrame(p, downItemFrameEntityIds[i], mapItems[i], true);
+            entityHook.spawnItemFrame(p, facingItemFrameEntityIds[i], mapItems[i], true);
+        }
 
         // New frames are not riding the player yet
-        passengerHook.updatePassengers(p, upItemFrameEntityId, downItemFrameEntityId, markerEntityId);
+        passengerHook.updatePassengers(p, passengerEntityIds);
     }
 
     /**
@@ -135,6 +179,15 @@ public class PacketManager {
      */
     public void sendMapData(Player p, byte[] mapData) {
         entityHook.sendMapData(p, mapId, 0, mapData);
+    }
+
+    /**
+     * Update a single map slot (trimmed sub-rectangle starting at 0,0) for player.
+     */
+    public void sendMapData(Player p, MapPacketData packet) {
+        if (packet.slot() < 0 || packet.slot() >= mapCount)
+            return;
+        entityHook.sendMapData(p, mapId + packet.slot(), 0, packet.width(), packet.height(), packet.data());
     }
 
 
@@ -155,7 +208,8 @@ public class PacketManager {
      * @param p Player
      */
     public void removeEntities(Player p) {
-        entityHook.removeEntities(p, upItemFrameEntityId, downItemFrameEntityId, facingItemFrameEntityId, markerEntityId, facingMarkerEntityId);
+        if (allEntityIds.length > 0)
+            entityHook.removeEntities(p, allEntityIds);
         this.trackedPlayers.remove(p);
         this.foliaWorldMap.remove(p);
         this.itemFrameRefreshTicks.remove(p);
@@ -187,7 +241,8 @@ public class PacketManager {
             if (refreshTick != null && refreshTick <= tick && itemFrameRefreshTicks.remove(p, refreshTick))
                 respawnItemFrames(p);
 
-            entityHook.teleportItemFrame(p, facingItemFrameEntityId);
+            for (int facingId : facingItemFrameEntityIds)
+                entityHook.teleportItemFrame(p, facingId);
             entityHook.teleportMarker(p, facingMarkerEntityId);
         }
     }

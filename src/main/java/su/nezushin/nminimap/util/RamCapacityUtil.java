@@ -42,9 +42,9 @@ public class RamCapacityUtil {
         long total = 0;
         for (var layer : tile.layers()) {
             if (layer.scales() != null) {
-                for (var bytes : layer.scales().values()) {
-                    if (bytes != null)
-                        total += bytes.length;
+                for (var ints : layer.scales().values()) {
+                    if (ints != null)
+                        total += ints.length * 4L;
                 }
             }
             total += estimateGridBytes(layer.draws());

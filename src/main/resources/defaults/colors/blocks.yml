@@ -1,0 +1,109 @@
+# Block color rules for NMinimap.
+# Changes apply on /mm admin reload and automatically invalidate cached chunk tiles.
+# Any block not matched below uses Bukkit's BlockData#getMapColor().
+
+# Block rules.
+# Keys can be:
+#   MATERIAL                          -> applies to all states of that block (e.g. GRASS_BLOCK)
+#   "MATERIAL[prop1=val1,prop2=val2]" -> applies when all listed block-data properties match
+#   More specific block-data rules take priority over fewer properties / plain material rules.
+#
+# Values can be:
+#   "#RRGGBB"                         -> flat RGB color, no biome modifier
+#   or a section:
+#     color: "#RRGGBB"                -> base RGB color (defaults to "#FFFFFF" when biome != none)
+#     biome: none | grass | foliage | dry_foliage | water
+blocks:
+  # --- Vanilla tinted blocks ---
+  GRASS_BLOCK:
+    color: "#DCDCDC"
+    biome: grass
+
+  "GRASS_BLOCK[snowy=true]":
+    color: "#F9FEFE"
+    biome: none
+
+  SHORT_GRASS:
+    color: "#D0D0D0"
+    biome: grass
+
+  TALL_GRASS:
+    color: "#D0D0D0"
+    biome: grass
+
+  FERN:
+    color: "#C4C4C4"
+    biome: grass
+
+  LARGE_FERN:
+    color: "#C4C4C4"
+    biome: grass
+
+  BUSH:
+    color: "#C8C8C8"
+    biome: grass
+
+  SUGAR_CANE:
+    color: "#D8D8D8"
+    biome: grass
+
+  OAK_LEAVES:
+    color: "#B8B8B8"
+    biome: foliage
+
+  JUNGLE_LEAVES:
+    color: "#B8B8B8"
+    biome: foliage
+
+  ACACIA_LEAVES:
+    color: "#B8B8B8"
+    biome: foliage
+
+  DARK_OAK_LEAVES:
+    color: "#B8B8B8"
+    biome: foliage
+
+  MANGROVE_LEAVES:
+    color: "#B8B8B8"
+    biome: foliage
+
+  VINE:
+    color: "#B0B0B0"
+    biome: foliage
+
+  LEAF_LITTER:
+    color: "#C8C8C8"
+    biome: dry_foliage
+
+  SPRUCE_LEAVES: "#4A724A"
+  BIRCH_LEAVES: "#668744"
+
+  WATER:
+    color: "#FFFFFF"
+    biome: water
+
+  BUBBLE_COLUMN:
+    color: "#FFFFFF"
+    biome: water
+
+  KELP:
+    color: "#FFFFFF"
+    biome: water
+
+  KELP_PLANT:
+    color: "#FFFFFF"
+    biome: water
+
+  SEAGRASS:
+    color: "#FFFFFF"
+    biome: water
+
+  TALL_SEAGRASS:
+    color: "#FFFFFF"
+    biome: water
+  # --- End of vanilla tinted blocks ---
+
+  # --- Examples of custom flat & block-data overrides (uncomment to use) ---
+  # "REDSTONE_LAMP[lit=true]": "#E5A54D"
+  # "REDSTONE_LAMP[lit=false]": "#5F371E"
+  # "FARMLAND[moisture=7]": "#512C0F"

@@ -66,13 +66,14 @@ public class ChunkRender {
 
                         int maxLayers = Config.multiLayerMaxLayers;
                         int minAirGap = Config.multiLayerMinAirGap;
+                        var colorProvider = Config.blockColorProvider;
 
                         @SuppressWarnings("unchecked")
                         List<BlockDataInfo>[] columns = new List[16 * 16];
                         for (var x = 0; x < 16; x++) {
                             for (var z = 0; z < 16; z++) {
                                 columns[x + (z * 16)] = RenderUtil.getBlockLayersAt(chunkSnapshot, x, z, minY, maxY,
-                                        hasCeiling, skipCeiling, ceilingBlocks, maxLayers, minAirGap);
+                                        hasCeiling, skipCeiling, ceilingBlocks, maxLayers, minAirGap, colorProvider);
                             }
                         }
 
@@ -106,7 +107,7 @@ public class ChunkRender {
         for (var scale : SCALES) {
             int size = 16 / scale;
             for (var layer : baked) {
-                layer.scales().put(scale, new byte[size * size]);
+                layer.scales().put(scale, new int[size * size]);
                 layer.draws().put(scale, emptyGrid(size));
                 layer.floors().put(scale, emptyGrid(size));
                 layer.tops().put(scale, emptyGrid(size));
@@ -155,11 +156,10 @@ public class ChunkRender {
     }
 
     /** Hillshade is applied when composing the map; only water gets its depth shade here. */
-    private static byte bakeColor(BlockDataInfo info, int x, int z) {
-        byte color = ColorUtil.exactColor(info.color());
+    private static int bakeColor(BlockDataInfo info, int x, int z) {
         if (info.waterDepth() > 0)
-            color = ColorUtil.waterShade(color, info.waterDepth(), (x + z) & 1);
-        return color;
+            return ColorUtil.waterShadeRgb(info.rgb(), info.waterDepth(), (x + z) & 1);
+        return LayerData.ALPHA_OPAQUE | (info.rgb() & 0xFFFFFF);
     }
 
     private static short[] emptyGrid(int size) {

@@ -90,7 +90,41 @@ void stitch_vertex(inout StitchVertex v) {
             rotAngle = mat2_rotate_z(yaw);
 
         float rot_offset = (MAP_CROP_RADIUS + 1) / 128.0;
-        vec2 map = rotAngle * (corner2 - rot_offset) + rot_offset;
+        vec4 rgbHeader = stitch_texel_fetch(mapUV + ivec2(4, 0));
+
+        vec2 map;
+        if (rgbHeader.a >= 0.5) // 24-bit RGB map (1 map <= 63px or 4 quadrant maps 64..126px)
+        {
+            ivec3 hc = ivec3(round(rgbHeader.rgb * 255.0));
+            int rgbMeta = (hc.r * 3 + hc.g + hc.b) & 63;
+
+            float contentSize = float(MAP_CONTENT_SIZE);
+            vec2 qOffset = vec2(0.0);
+            vec2 qSize = vec2(contentSize);
+            if (rgbMeta >= 1 && rgbMeta <= 4)
+            {
+                float split = ceil(contentSize * 0.5);
+                int qx = (rgbMeta - 1) & 1;
+                int qy = (rgbMeta - 1) >> 1;
+                qOffset = vec2(float(qx) * split, float(qy) * split);
+                qSize = vec2(qx == 0 ? split : contentSize - split, qy == 0 ? split : contentSize - split);
+            }
+
+            vec2 globalPos = vec2(1.0) + qOffset + corner2 * qSize;
+            map = rotAngle * (globalPos / 128.0 - rot_offset) + rot_offset;
+            custom = isRound ? 7 : 6;
+            uvCoord = globalPos;
+            box = vec4(vec2(mapUV), qOffset);
+            b_meta = vec3(qSize - vec2(1.0), 0.0);
+        }
+        else
+        {
+            map = rotAngle * (corner2 - rot_offset) + rot_offset;
+            custom = isRound ? 2 : 1;
+            uvCoord = corner2 * 128;
+            box = vec4(mapUV, 0, 0); // where the map is in its texture, for stitch_final
+        }
+
         map *= MAP_SIZE;
 
         if (isRight)
@@ -99,9 +133,6 @@ void stitch_vertex(inout StitchVertex v) {
             map = map + MAP_OFFSET;
 
         place(v, map, isRight, MAP_LAYER);
-        custom = isRound ? 2 : 1;
-        uvCoord = corner2 * 128;
-        box = vec4(mapUV, 0, 0); // where the map is in its texture, for stitch_final
     }
     else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xffff) == 0x0100)) //Markers
     {

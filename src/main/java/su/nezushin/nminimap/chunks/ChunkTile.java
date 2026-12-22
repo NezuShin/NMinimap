@@ -46,7 +46,7 @@ public record ChunkTile(List<LayerData> layers, TileBakeSettings bakeSettings) {
         return best;
     }
 
-    public byte colorAt(int layerIndex, int scale, int indexXX, int indexZZ, int chunkSize) {
+    public int colorAt(int layerIndex, int scale, int indexXX, int indexZZ, int chunkSize) {
         if (layerIndex < 0 || layerIndex >= layers.size())
             return 0;
         return layers.get(layerIndex).colorAt(scale, indexXX, indexZZ, chunkSize);

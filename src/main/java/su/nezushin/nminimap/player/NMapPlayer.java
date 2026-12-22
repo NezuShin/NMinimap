@@ -12,6 +12,7 @@ import su.nezushin.anvil.orm.SqlType;
 import su.nezushin.anvil.orm.table.AnvilORMSerializable;
 import su.nezushin.anvil.orm.table.SqlColumn;
 import su.nezushin.nminimap.NMinimap;
+import su.nezushin.nminimap.api.MapCanvas;
 import su.nezushin.nminimap.api.events.AsyncFrameRenderEvent;
 import su.nezushin.nminimap.api.events.AsyncMapRenderEvent;
 import su.nezushin.nminimap.api.events.AsyncMarkerRenderEvent;
@@ -19,6 +20,8 @@ import su.nezushin.nminimap.chunks.ChunkEntry;
 import su.nezushin.nminimap.chunks.ChunkManager;
 import su.nezushin.nminimap.chunks.LayerData;
 import su.nezushin.nminimap.frames.FrameLayer;
+import su.nezushin.nminimap.packets.encoding.PaletteMapEncoder;
+import su.nezushin.nminimap.packets.encoding.RgbMapEncoder;
 import su.nezushin.nminimap.resourcepack.ResourcepackManager;
 import su.nezushin.nminimap.util.ColorUtil;
 import su.nezushin.nminimap.util.DisallowedWorldsUtil;
@@ -54,7 +57,7 @@ public class NMapPlayer implements AnvilORMSerializable {
     private String frame;
 
 
-    private int lastSentMapHash;
+    private final int[] lastSentMapHashes = new int[4];
     private int lastSentMarkersHash;
     private int lastWorldHash;
 
@@ -85,19 +88,25 @@ public class NMapPlayer implements AnvilORMSerializable {
             return;
 
         NMinimap.async(() -> {
-            var mapData = prepareMap();
-            var hashCode = Arrays.hashCode(mapData);
-            if (hashCode != lastSentMapHash) {
-                lastSentMapHash = hashCode;
-                NMinimap.getInstance().getPacketManager().sendMapData(player, mapData);
+            var canvas = prepareMap();
+            var encoder = Config.rgbMode ? RgbMapEncoder.INSTANCE : PaletteMapEncoder.INSTANCE;
+            var packets = encoder.encode(canvas, isRight, isRound);
+            var packetManager = NMinimap.getInstance().getPacketManager();
+            for (var packet : packets) {
+                int hash = Arrays.hashCode(packet.data()) * 31 + ((packet.width() << 16) | packet.height());
+                int slot = packet.slot();
+                if (hash != lastSentMapHashes[slot]) {
+                    lastSentMapHashes[slot] = hash;
+                    packetManager.sendMapData(player, packet);
+                }
             }
 
 
             var markers = prepareMarkers();
-            hashCode = markers.hashCode();
+            var hashCode = markers.hashCode();
             if (hashCode != lastSentMarkersHash) {
                 lastSentMarkersHash = hashCode;
-                NMinimap.getInstance().getPacketManager().sendMarkerData(player, markers);
+                packetManager.sendMarkerData(player, markers);
             }
 
         });
@@ -108,9 +117,11 @@ public class NMapPlayer implements AnvilORMSerializable {
         if (entitiesSpawned && (!enabled || !worldAllowed)) {
             NMinimap.getInstance().getPacketManager().removeEntities(player);
             entitiesSpawned = false;
+            Arrays.fill(lastSentMapHashes, 0);
         } else if ((!entitiesSpawned || force) && enabled && worldAllowed) {
             NMinimap.getInstance().getPacketManager().spawnEntities(player);
             entitiesSpawned = true;
+            Arrays.fill(lastSentMapHashes, 0);
         }
     }
 
@@ -124,19 +135,20 @@ public class NMapPlayer implements AnvilORMSerializable {
         return worldAllowed;
     }
 
-    private byte[] prepareMap() {
+    private MapCanvas prepareMap() {
         var chunkManager = NMinimap.getInstance().getChunkManager();
 
         var px = player.getLocation().getBlockX();
         var pz = player.getLocation().getBlockZ();
-        var fullMapSize = 128;
 
-        var mapSize = Config.mapPixelSize + 1;
+        var mapSize = Config.mapPixelSize;
+        var half = mapSize / 2;
 
         // Capture once — this.scale can change concurrently via setScale()
         final int scale = normalizeScale(this.scale);
         var chunkSize = 16 / scale;
-        var mapData = new byte[128 * 128];
+        var canvas = new MapCanvas(mapSize, mapSize);
+        var pixels = canvas.getRawPixels();
         var world = player.getWorld();
         var worldName = world.getName();
         final int playerY = player.getLocation().getBlockY();
@@ -145,12 +157,12 @@ public class NMapPlayer implements AnvilORMSerializable {
         final var cavity = findPlayerCavity(chunkManager, worldName, px, playerY, pz, layer);
         final boolean underground = !cavity.sky();
 
-        for (var x = 1; x < mapSize; x++) {
+        for (var x = 0; x < mapSize; x++) {
             int northY = LayerData.NO_LAYER;
-            // Row 0 is not drawn, it only seeds the hillshade of row 1
-            for (var z = 0; z < mapSize; z++) {
-                var wx = px + (x - mapSize / 2) * scale;
-                var wz = pz + (z - mapSize / 2) * scale;
+            // Row -1 is not drawn, it only seeds the hillshade of row 0
+            for (var z = -1; z < mapSize; z++) {
+                var wx = px + (x - half) * scale;
+                var wz = pz + (z - half) * scale;
 
                 var cx = Math.floorDiv(wx, 16);
                 var cz = Math.floorDiv(wz, 16);
@@ -185,31 +197,27 @@ public class NMapPlayer implements AnvilORMSerializable {
                 }
 
                 int drawY = tile.drawY(layerIndex, scale, indexXX, indexZZ, chunkSize);
-                if (z > 0) {
+                if (z >= 0) {
                     var color = tile.colorAt(layerIndex, scale, indexXX, indexZZ, chunkSize);
-                    color = ColorUtil.hillshade(color, drawY, northY, scale, (indexXX + indexZZ) & 1);
+                    color = ColorUtil.hillshadeRgb(color, drawY, northY, scale, (indexXX + indexZZ) & 1);
                     if (dim)
-                        color = ColorUtil.darken(color, Config.multiLayerDarken);
+                        color = ColorUtil.darkenRgb(color, Config.multiLayerDarken);
                     if (outsideLayer)
-                        color = ColorUtil.darken(color, layer.darken());
+                        color = ColorUtil.darkenRgb(color, layer.darken());
 
-                    mapData[x + (z * fullMapSize)] = color;
+                    pixels[x + (z * mapSize)] = color;
                 }
                 northY = drawY;
             }
         }
-        var event = new AsyncMapRenderEvent(this, mapData);
+        var event = new AsyncMapRenderEvent(this, canvas, px, pz, scale);
+        try {
+            Bukkit.getPluginManager().callEvent(event);
+        } finally {
+            canvas.disposeGraphics();
+        }
 
-        Bukkit.getPluginManager().callEvent(event);
-
-        mapData = event.getMapData();
-
-        mapData[0] = 18;
-        mapData[1] = 4;
-        mapData[2] = 49;
-        mapData[3] = (byte) (isRight ? (isRound ? 29 : -127) : (isRound ? 67 : 17));
-
-        return mapData;
+        return canvas;
     }
 
     private Component prepareMarkers() {

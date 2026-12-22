@@ -1,10 +1,11 @@
 package su.nezushin.nminimap.util;
 
 import org.bukkit.ChunkSnapshot;
-import org.bukkit.Color;
 import org.bukkit.Material;
 import su.nezushin.nminimap.chunks.BlockDataInfo;
 import su.nezushin.nminimap.chunks.LayerData;
+import su.nezushin.nminimap.chunks.colors.BlockColorProvider;
+import su.nezushin.nminimap.util.config.Config;
 
 import java.util.*;
 
@@ -26,7 +27,7 @@ public class RenderUtil {
     /**
      * Placeholder when a column has no block for a given layer index.
      */
-    public static final BlockDataInfo EMPTY_BLOCK = new BlockDataInfo(Color.fromRGB(0), LayerData.NO_LAYER, 0,
+    public static final BlockDataInfo EMPTY_BLOCK = new BlockDataInfo(0, LayerData.NO_LAYER, 0,
             LayerData.NO_LAYER, LayerData.NO_LAYER);
 
     static {
@@ -111,6 +112,13 @@ public class RenderUtil {
     public static List<BlockDataInfo> getBlockLayersAt(ChunkSnapshot c, int x, int z, int minY, int maxY,
                                                        boolean hasCeiling, boolean skipCeiling, Set<Material> ceilingBlocks,
                                                        int maxLayers, int minAirGap) {
+        return getBlockLayersAt(c, x, z, minY, maxY, hasCeiling, skipCeiling, ceilingBlocks, maxLayers, minAirGap,
+                Config.blockColorProvider);
+    }
+
+    public static List<BlockDataInfo> getBlockLayersAt(ChunkSnapshot c, int x, int z, int minY, int maxY,
+                                                       boolean hasCeiling, boolean skipCeiling, Set<Material> ceilingBlocks,
+                                                       int maxLayers, int minAirGap, BlockColorProvider colorProvider) {
         List<BlockDataInfo> layers = new ArrayList<>();
         int y = topSurfaceY(c, x, z, maxY);
         if (y < minY)
@@ -145,7 +153,7 @@ public class RenderUtil {
                         ? (firstDrawnY != Integer.MIN_VALUE ? firstDrawnY : floorY)
                         : liquidSurfaceY(c, x, z, floorY, topY);
                 if (drawY >= minY)
-                    layers.add(blockDataAt(c, x, z, drawY, minY, floorY, topY));
+                    layers.add(blockDataAt(c, x, z, drawY, minY, floorY, topY, colorProvider));
             }
 
             while (y >= minY && !isPassable(c.getBlockType(x, y, z))) {
@@ -175,13 +183,14 @@ public class RenderUtil {
         return surfaceY;
     }
 
-    private static BlockDataInfo blockDataAt(ChunkSnapshot c, int x, int z, int drawY, int minY, int floorY, int topY) {
-        var blockData = c.getBlockData(x, drawY, z);
+    private static BlockDataInfo blockDataAt(ChunkSnapshot c, int x, int z, int drawY, int minY, int floorY, int topY,
+                                             BlockColorProvider colorProvider) {
+        int rgb = colorProvider.getBlockRgb(c, x, drawY, z);
         var waterDepth = 0;
-        if (waterLike.contains(blockData.getMaterial())) {
+        if (waterLike.contains(c.getBlockType(x, drawY, z))) {
             waterDepth = getWaterDepth(c, x, drawY, z, drawY - 12, minY);
         }
-        return new BlockDataInfo(blockData.getMapColor(), drawY, waterDepth, floorY, topY);
+        return new BlockDataInfo(rgb, drawY, waterDepth, floorY, topY);
     }
 
     /**
@@ -190,24 +199,23 @@ public class RenderUtil {
      * Floor and top are taken from {@code anchor}.
      */
     public static BlockDataInfo getMostCommonBlockData(List<BlockDataInfo>[] columns, int x, int z, int scale, BlockDataInfo anchor) {
-        // Insertion-ordered so ties go to the first color seen. HashMap order depends on
-        // Color.hashCode(), which changes on every JVM start.
-        Map<Color, Integer> map = new LinkedHashMap<>();
-        Map<Color, Integer> drawY = new HashMap<>();
-        Map<Color, Integer> waterDepth = new HashMap<>();
+        // Insertion-ordered so ties go to the first color seen.
+        Map<Integer, Integer> map = new LinkedHashMap<>();
+        Map<Integer, Integer> drawY = new HashMap<>();
+        Map<Integer, Integer> waterDepth = new HashMap<>();
         for (var i = 0; i < scale; i++)
             for (var dx = 0; dx <= i; dx++)
                 for (var dz = 0; dz <= i; dz++) {
                     var info = overlapping(columns[((x * scale) + dx) + (((z * scale) + dz) * 16)], anchor);
                     if (info == null)
                         continue;
-                    var color = info.color();
+                    int rgb = info.rgb();
 
-                    map.put(color, map.getOrDefault(color, 0) + 1);
-                    drawY.put(color, info.drawY());
-                    waterDepth.put(color, Math.max(info.waterDepth(), waterDepth.getOrDefault(color, 0)));
+                    map.put(rgb, map.getOrDefault(rgb, 0) + 1);
+                    drawY.put(rgb, info.drawY());
+                    waterDepth.put(rgb, Math.max(info.waterDepth(), waterDepth.getOrDefault(rgb, 0)));
                 }
-        Color data = null;
+        Integer data = null;
         int bestCount = 0;
         for (var entry : map.entrySet()) {
             if (entry.getValue() > bestCount) { // strict '>' keeps the first-seen colour on a tie

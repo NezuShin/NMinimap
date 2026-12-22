@@ -17,9 +17,11 @@ import java.util.Set;
  */
 public record TileBakeSettings(int maxLayers, int minAirGap, int minY, int maxY,
                                boolean skipCeiling, boolean hasCeiling,
+                               String colorProvider,
                                List<String> skipBlocks, List<String> ceilingBlocks) {
 
     public TileBakeSettings {
+        colorProvider = colorProvider != null ? colorProvider : "vanilla";
         skipBlocks = List.copyOf(skipBlocks);
         ceilingBlocks = List.copyOf(ceilingBlocks);
     }
@@ -35,6 +37,7 @@ public record TileBakeSettings(int maxLayers, int minAirGap, int minY, int maxY,
                 maxY,
                 PerWorldSettingsUtil.getSkipCeiling(world),
                 world.hasCeiling(),
+                Config.blockColorProvider.id(),
                 names(Config.multiLayerSkipBlocks),
                 names(PerWorldSettingsUtil.getCeilingBlocks(world)));
     }
