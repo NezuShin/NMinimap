@@ -31,9 +31,9 @@ public class Config {
 
     public static int mapId, maxRenderThreads = 30, maxScale = 8, mysqlPort, defaultScale, mapRenderInterval, mapPixelSize = 40, wgRegionUpdateInterval, mobRadarUpdateInterval,
             mapDisplayOffsetX = 60, mapDisplayOffsetY = 60, mapDisplayScale = 6,
-            multiLayerMaxLayers = 4, multiLayerMinAirGap = 1;
+            multiLayerMaxLayers = 4, multiLayerMinAirGap = 1, multiLayerDarkenDistance = 32;
 
-    public static float multiLayerDarken = 0.5f;
+    public static float multiLayerDarkenMin = 0.5f, multiLayerDarkenMax = 1.0f;
 
     public static boolean allowFileCache = true, useMysql = false, mysqlUseSSL = false,
             resourcepackCopyMarkers = true, resourcepackCopyFrames = true, resourcepackCopyShaders = true,
@@ -150,7 +150,12 @@ public class Config {
 
         multiLayerMaxLayers = Math.max(1, config.getInt("multi-layer-render.max-layers", 4));
         multiLayerMinAirGap = Math.max(1, config.getInt("multi-layer-render.min-air-gap", 1));
-        multiLayerDarken = (float) Math.min(1.0, Math.max(0.0, config.getDouble("multi-layer-render.darken", 0.5)));
+        double legacyDarken = config.getDouble("multi-layer-render.darken", -1);
+        double defaultDarkenMin = legacyDarken >= 0 ? legacyDarken : 0.5;
+        double defaultDarkenMax = legacyDarken >= 0 ? legacyDarken : 1.0;
+        multiLayerDarkenMin = (float) Math.min(1.0, Math.max(0.0, config.getDouble("multi-layer-render.darken-min", defaultDarkenMin)));
+        multiLayerDarkenMax = (float) Math.min(1.0, Math.max(0.0, config.getDouble("multi-layer-render.darken-max", defaultDarkenMax)));
+        multiLayerDarkenDistance = Math.max(0, config.getInt("multi-layer-render.darken-distance", 32));
         multiLayerSkipBlocks = loadMaterialsSoft(config.getStringList("multi-layer-render.layer-skip-blocks"));
         RenderUtil.reloadPassable(multiLayerSkipBlocks);
 

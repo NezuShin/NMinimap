@@ -89,9 +89,12 @@ multi-layer-render:
   # Minimum height of a dry space for it to become a layer; thinner gaps count as solid
   min-air-gap: 1
   # In caves, columns that are solid at the player's height show the floor above them.
-  # It's darkened (0.0=none, 1.0=max) when it's above the player's cave ceiling.
-  # Below 0.75 the color keeps its hue; from 0.75 on it may turn into a darker color
-  darken: 1
+  # Floors above the player's cave ceiling are darkened (0.0=none, 1.0=max black),
+  # scaling smoothly from darken-min (just above the player) to darken-max (at darken-distance blocks above or more).
+  # Set darken-min equal to darken-max for a flat shade.
+  darken-min: 0.5
+  darken-max: 1.0
+  darken-distance: 32
   # Blocks that never make the player "underground" and never form a cave floor (tree canopies, trunks,
   # huge mushrooms). They're still drawn when seen from the sky, like on classic maps
   layer-skip-blocks:

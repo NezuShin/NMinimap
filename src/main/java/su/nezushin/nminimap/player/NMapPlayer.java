@@ -183,16 +183,19 @@ public class NMapPlayer implements AnvilORMSerializable {
                 var indexZZ = Math.floorDiv(localZ, scale);
 
                 int layerIndex = 0;
-                boolean dim = false;
+                float aboveDarken = 0f;
                 if (underground && !outsideLayer) {
                     layerIndex = tile.containingIndex(scale, indexXX, indexZZ, chunkSize, playerY);
                     if (layerIndex < 0) {
                         // Inside solid blocks: show the floor above, dimmed if it's hidden above the player's ceiling
                         layerIndex = tile.aboveIndex(scale, indexXX, indexZZ, chunkSize, playerY);
-                        if (layerIndex >= 0)
-                            dim = tile.floorY(layerIndex, scale, indexXX, indexZZ, chunkSize) > cavity.topY();
-                        else
+                        if (layerIndex >= 0) {
+                            int floorY = tile.floorY(layerIndex, scale, indexXX, indexZZ, chunkSize);
+                            if (floorY > cavity.topY())
+                                aboveDarken = aboveLayerDarken(floorY - playerY);
+                        } else {
                             layerIndex = 0;
+                        }
                     }
                 }
 
@@ -200,8 +203,8 @@ public class NMapPlayer implements AnvilORMSerializable {
                 if (z >= 0) {
                     var color = tile.colorAt(layerIndex, scale, indexXX, indexZZ, chunkSize);
                     color = ColorUtil.hillshadeRgb(color, drawY, northY, scale, (indexXX + indexZZ) & 1);
-                    if (dim)
-                        color = ColorUtil.darkenRgb(color, Config.multiLayerDarken);
+                    if (aboveDarken > 0f)
+                        color = ColorUtil.darkenRgb(color, aboveDarken);
                     if (outsideLayer)
                         color = ColorUtil.darkenRgb(color, layer.darken());
 
@@ -218,6 +221,17 @@ public class NMapPlayer implements AnvilORMSerializable {
         }
 
         return canvas;
+    }
+
+    private static float aboveLayerDarken(int heightAbove) {
+        float min = Config.multiLayerDarkenMin;
+        float max = Config.multiLayerDarkenMax;
+        if (min == max || Config.multiLayerDarkenDistance <= 0)
+            return max;
+        float t = Math.min(1f, Math.max(0f, heightAbove / (float) Config.multiLayerDarkenDistance));
+        if (!Config.rgbMode)
+            t = Math.round(t * 16f) / 16f;
+        return min + (max - min) * t;
     }
 
     private Component prepareMarkers() {
