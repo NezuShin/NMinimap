@@ -13,7 +13,8 @@ public record PerWorldSettings(
         Boolean allowFileCache,
         Set<Material> ceilingBlocks,
         Set<String> worlds,
-        Pattern regex
+        Pattern regex,
+        WaterRenderingSettings waterRendering
 ) {
 
     public boolean matches(String worldName) {

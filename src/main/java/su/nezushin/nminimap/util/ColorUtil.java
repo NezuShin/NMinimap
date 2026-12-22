@@ -5,6 +5,7 @@ import org.bukkit.Material;
 import org.bukkit.map.MapPalette;
 import org.jetbrains.annotations.NotNull;
 import su.nezushin.nminimap.chunks.LayerData;
+import su.nezushin.nminimap.util.config.WaterRenderingSettings;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -70,6 +71,32 @@ public class ColorUtil {
         else
             mult = 220;
         return LayerData.ALPHA_PRESHADED | shadeRgb(rgb24, mult);
+    }
+
+    /** Linearly blends two 24-bit RGB colors: {@code (1 - alpha) * base + alpha * overlay}. */
+    public static int blendRgb(int baseRgb24, int overlayRgb24, float alpha) {
+        if (alpha <= 0f)
+            return baseRgb24 & 0xFFFFFF;
+        if (alpha >= 1f)
+            return overlayRgb24 & 0xFFFFFF;
+        float inv = 1f - alpha;
+        int r = Math.min(255, Math.max(0, Math.round(((baseRgb24 >> 16) & 0xFF) * inv + ((overlayRgb24 >> 16) & 0xFF) * alpha)));
+        int g = Math.min(255, Math.max(0, Math.round(((baseRgb24 >> 8) & 0xFF) * inv + ((overlayRgb24 >> 8) & 0xFF) * alpha)));
+        int b = Math.min(255, Math.max(0, Math.round((baseRgb24 & 0xFF) * inv + (overlayRgb24 & 0xFF) * alpha)));
+        return (r << 16) | (g << 8) | b;
+    }
+
+    /** Depth-based translucent water in RGB (with optional vanilla checkerboard depth shading); tagged {@link LayerData#ALPHA_PRESHADED}. */
+    public static int waterDepthRgb(int bottomRgb24, int waterRgb24, int waterDepth, int parity,
+                                    WaterRenderingSettings settings) {
+        float progress = settings.depthProgress(waterDepth);
+        float alpha = settings.minOpacity() + (settings.maxOpacity() - settings.minOpacity()) * progress;
+        int blended = blendRgb(bottomRgb24, waterRgb24, alpha);
+        int shaded = settings.checkerboard()
+                ? waterShadeRgb(blended, waterDepth, parity)
+                : (LayerData.ALPHA_PRESHADED | blended);
+        float darken = settings.underwaterDarken() * progress;
+        return darken > 0f ? darkenRgb(shaded, darken) : shaded;
     }
 
     /**

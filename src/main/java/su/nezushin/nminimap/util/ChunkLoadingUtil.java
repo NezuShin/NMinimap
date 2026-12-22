@@ -67,6 +67,32 @@ public class ChunkLoadingUtil {
         return future;
     }
 
+    /**
+     * Loads a neighbor chunk for biome sampling only, without generating new chunks.
+     * On Paper uses {@code getChunkAtAsync(..., false)}; on Spigot only snapshots already-loaded chunks.
+     */
+    public static CompletableFuture<Supplier<ChunkSnapshot>> getBiomeSnapshotAt(World w, int x, int z) {
+        if (isPaper) {
+            return w.getChunkAtAsync(x, z, false)
+                    .thenApply(chunk -> chunk != null ? () -> chunk.getChunkSnapshot(false, true, false) : null);
+        }
+
+        CompletableFuture<Supplier<ChunkSnapshot>> future = new CompletableFuture<>();
+        NMinimap.sync(() -> {
+            try {
+                if (!w.isChunkLoaded(x, z)) {
+                    future.complete(null);
+                    return;
+                }
+                var snapshot = w.getChunkAt(x, z).getChunkSnapshot(false, true, false);
+                future.complete(() -> snapshot);
+            } catch (Throwable t) {
+                future.complete(null);
+            }
+        });
+        return future;
+    }
+
     private static ChunkSnapshot takeSnapshot(Chunk chunk) {
         return chunk.getChunkSnapshot(true, Config.blockColorProvider.usesBiomes(), false);
     }

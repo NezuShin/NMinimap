@@ -31,7 +31,9 @@ public class Config {
 
     public static int mapId, maxRenderThreads = 30, maxScale = 8, mysqlPort, defaultScale, mapRenderInterval, mapPixelSize = 40, wgRegionUpdateInterval, mobRadarUpdateInterval,
             mapDisplayOffsetX = 60, mapDisplayOffsetY = 60, mapDisplayScale = 6,
-            multiLayerMaxLayers = 4, multiLayerMinAirGap = 1, multiLayerDarkenDistance = 32;
+            multiLayerMaxLayers = 4, multiLayerMinAirGap = 1, multiLayerDarkenDistance = 32,
+            multiLayerConnectedMinOverlap = 1, multiLayerConnectedMaxYDiff = 8, multiLayerConnectedMaxDistance = 0,
+            biomeBlendRadius = 2;
 
     public static float multiLayerDarkenMin = 0.5f, multiLayerDarkenMax = 1.0f;
 
@@ -41,9 +43,12 @@ public class Config {
             disableModMapAlways, enableModVoxelMap, enableModXaerosMap, enableModJourneyMap, skipCeiling, allowModRadar,
             packEnable1_21_11, packEnable26_1, packEnable26_2, packEnable26_3, packEnable26_4, packEnableStitch, packMcMetaChangeEnabled, checkForUpdates, cacheValidateWorlds, packUseFormats, cacheDeleteIfReadFailed, cacheReRenderWhenConfigChanged = true,
             useDisallowedWorldsRegex, anotherPlayerMarkerHideInvisibilityPotionEffect, anotherPlayerMarkerHidePermission, allowMobRadar, mobRadarUsePermission,
-            commandPermissionUse, commandPermissionApplyToMinimap, keepUprightForPlayerMarker, rgbMode = true;
+            commandPermissionUse, commandPermissionApplyToMinimap, keepUprightForPlayerMarker, rgbMode = true,
+            multiLayerConnectedCaves = false;
 
     public static volatile BlockColorProvider blockColorProvider = VanillaBlockColorProvider.INSTANCE;
+
+    public static WaterRenderingSettings waterRendering = WaterRenderingSettings.DEFAULT_VANILLA;
 
     public static long availableDiskSpaceThreshold = 14L * 1024L * 1024L * 1024L,
             availableRamThreshold = 10L * 1024L * 1024L * 1024L,
@@ -148,6 +153,10 @@ public class Config {
 
         skipCeiling = config.getBoolean("skip-ceiling", true);
 
+        biomeBlendRadius = Math.max(0, Math.min(7, config.getInt("biome-blend-radius", 2)));
+
+        waterRendering = loadWaterRendering(config, "water-rendering", WaterRenderingSettings.DEFAULT_VANILLA);
+
         multiLayerMaxLayers = Math.max(1, config.getInt("multi-layer-render.max-layers", 4));
         multiLayerMinAirGap = Math.max(1, config.getInt("multi-layer-render.min-air-gap", 1));
         double legacyDarken = config.getDouble("multi-layer-render.darken", -1);
@@ -156,6 +165,10 @@ public class Config {
         multiLayerDarkenMin = (float) Math.min(1.0, Math.max(0.0, config.getDouble("multi-layer-render.darken-min", defaultDarkenMin)));
         multiLayerDarkenMax = (float) Math.min(1.0, Math.max(0.0, config.getDouble("multi-layer-render.darken-max", defaultDarkenMax)));
         multiLayerDarkenDistance = Math.max(0, config.getInt("multi-layer-render.darken-distance", 32));
+        multiLayerConnectedCaves = config.getBoolean("multi-layer-render.connected-caves.enable", false);
+        multiLayerConnectedMinOverlap = Math.max(1, config.getInt("multi-layer-render.connected-caves.min-overlap", 1));
+        multiLayerConnectedMaxYDiff = Math.max(0, config.getInt("multi-layer-render.connected-caves.max-y-difference", 8));
+        multiLayerConnectedMaxDistance = Math.max(0, config.getInt("multi-layer-render.connected-caves.max-distance", 0));
         multiLayerSkipBlocks = loadMaterialsSoft(config.getStringList("multi-layer-render.layer-skip-blocks"));
         RenderUtil.reloadPassable(multiLayerSkipBlocks);
 
@@ -610,6 +623,11 @@ public class Config {
                 ceilingBlocks = loadEnumSet(Material.class, config.getStringList(path + ".ceiling-blocks"), "Material");
             }
 
+            WaterRenderingSettings worldWater = null;
+            if (config.isConfigurationSection(path + ".water-rendering")) {
+                worldWater = loadWaterRendering(config, path + ".water-rendering", waterRendering);
+            }
+
             list.add(new PerWorldSettings(
                     key,
                     config.contains(path + ".max-y") ? config.getInt(path + ".max-y") : null,
@@ -618,10 +636,34 @@ public class Config {
                     config.contains(path + ".allow-file-cache") ? config.getBoolean(path + ".allow-file-cache", true) : null,
                     ceilingBlocks,
                     new HashSet<>(config.getStringList(path + ".worlds")),
-                    regex
+                    regex,
+                    worldWater
             ));
         }
         return list;
+    }
+
+    private static WaterRenderingSettings loadWaterRendering(FileConfiguration config, String path,
+                                                             WaterRenderingSettings fallback) {
+        var modeRaw = config.getString(path + ".mode");
+        var mode = fallback.mode();
+        if (modeRaw != null) {
+            try {
+                mode = WaterRenderingSettings.Mode.valueOf(modeRaw.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ex) {
+                NMinimap.getInstance().getLogger().warning("Invalid water-rendering mode '" + modeRaw + "' at " + path
+                        + ", using " + mode.name().toLowerCase(Locale.ROOT));
+            }
+        }
+        return new WaterRenderingSettings(
+                mode,
+                (float) config.getDouble(path + ".min-opacity", fallback.minOpacity()),
+                (float) config.getDouble(path + ".max-opacity", fallback.maxOpacity()),
+                config.getInt(path + ".depth-for-max-opacity", fallback.depthForMaxOpacity()),
+                config.getInt(path + ".max-sampled-depth", fallback.maxSampledDepth()),
+                (float) config.getDouble(path + ".underwater-darken", fallback.underwaterDarken()),
+                config.getBoolean(path + ".checkerboard", fallback.checkerboard())
+        );
     }
 
     private static long parseSize(String raw) {

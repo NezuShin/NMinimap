@@ -3,6 +3,7 @@ package su.nezushin.nminimap.util;
 import su.nezushin.nminimap.chunks.ChunkTile;
 import su.nezushin.nminimap.chunks.LayerData;
 import su.nezushin.nminimap.chunks.TileBakeSettings;
+import su.nezushin.nminimap.util.config.WaterRenderingSettings;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -23,7 +24,7 @@ public class MapDataUtil {
     public static final byte[] MAGIC = {'N', 'M', 'a', 'p'};
 
     /** Version byte that follows {@link #MAGIC}. Bumped when the payload layout or bake semantics change. */
-    public static final int CACHE_VERSION = 2;
+    public static final int CACHE_VERSION = 5;
 
     private static final int[] SCALES = {1, 2, 4, 8};
 
@@ -159,9 +160,9 @@ public class MapDataUtil {
         }
         DataInputStream data = new DataInputStream(in);
         int version = data.readUnsignedByte();
-        if (version != CACHE_VERSION)
+        if (version < 2 || version > CACHE_VERSION)
             throw new IOException("Unsupported cache version " + version + " (expected " + CACHE_VERSION + ")");
-        return readCurrentTile(data);
+        return readCurrentTile(data, version);
     }
 
     /** A file without the {@code NMap} prefix is a master color grid. */
@@ -183,8 +184,8 @@ public class MapDataUtil {
         return new ChunkTile(List.of(new LayerData(rgbScales, empty, empty, empty)));
     }
 
-    private static ChunkTile readCurrentTile(DataInputStream in) throws IOException {
-        var bakeSettings = readBakeSettings(in);
+    private static ChunkTile readCurrentTile(DataInputStream in, int version) throws IOException {
+        var bakeSettings = readBakeSettings(in, version);
         int layerCount = in.readUnsignedByte();
         if (layerCount < 1 || layerCount > 64) {
             throw new IOException("Invalid layer count " + layerCount);
@@ -222,15 +223,20 @@ public class MapDataUtil {
         out.flush();
     }
 
-    private static TileBakeSettings readBakeSettings(DataInputStream in) throws IOException {
+    private static TileBakeSettings readBakeSettings(DataInputStream in, int version) throws IOException {
         int maxLayers = in.readInt();
         int minAirGap = in.readInt();
         int minY = in.readInt();
         int maxY = in.readInt();
         int flags = in.readUnsignedByte();
         String colorProvider = in.readUTF();
+        var skipBlocks = readNames(in);
+        var ceilingBlocks = readNames(in);
+        var waterRendering = version >= 3 ? readWaterRendering(in, version) : WaterRenderingSettings.DEFAULT_VANILLA;
+        int biomeBlendRadius = version >= 5 ? in.readUnsignedByte() : 0;
         return new TileBakeSettings(maxLayers, minAirGap, minY, maxY,
-                (flags & 1) != 0, (flags & 2) != 0, colorProvider, readNames(in), readNames(in));
+                (flags & 1) != 0, (flags & 2) != 0, colorProvider, skipBlocks, ceilingBlocks,
+                waterRendering, biomeBlendRadius);
     }
 
     private static void writeBakeSettings(TileBakeSettings settings, DataOutputStream out) throws IOException {
@@ -242,6 +248,33 @@ public class MapDataUtil {
         out.writeUTF(settings.colorProvider());
         writeNames(settings.skipBlocks(), out);
         writeNames(settings.ceilingBlocks(), out);
+        writeWaterRendering(settings.waterRendering(), out);
+        out.writeByte(settings.biomeBlendRadius());
+    }
+
+    private static WaterRenderingSettings readWaterRendering(DataInputStream in, int version) throws IOException {
+        int modeOrdinal = in.readUnsignedByte();
+        var modes = WaterRenderingSettings.Mode.values();
+        if (modeOrdinal >= modes.length)
+            throw new IOException("Invalid water rendering mode ordinal " + modeOrdinal);
+        float minOpacity = in.readFloat();
+        float maxOpacity = in.readFloat();
+        int depthForMaxOpacity = in.readInt();
+        int maxSampledDepth = in.readInt();
+        float underwaterDarken = in.readFloat();
+        boolean checkerboard = version >= 4 ? in.readBoolean() : true;
+        return new WaterRenderingSettings(modes[modeOrdinal], minOpacity, maxOpacity,
+                depthForMaxOpacity, maxSampledDepth, underwaterDarken, checkerboard);
+    }
+
+    private static void writeWaterRendering(WaterRenderingSettings water, DataOutputStream out) throws IOException {
+        out.writeByte(water.mode().ordinal());
+        out.writeFloat(water.minOpacity());
+        out.writeFloat(water.maxOpacity());
+        out.writeInt(water.depthForMaxOpacity());
+        out.writeInt(water.maxSampledDepth());
+        out.writeFloat(water.underwaterDarken());
+        out.writeBoolean(water.checkerboard());
     }
 
     private static List<String> readNames(DataInputStream in) throws IOException {

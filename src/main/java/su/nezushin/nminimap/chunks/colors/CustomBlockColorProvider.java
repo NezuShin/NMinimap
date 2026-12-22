@@ -151,6 +151,11 @@ public final class CustomBlockColorProvider implements BlockColorProvider {
 
     @Override
     public int getBlockRgb(ChunkSnapshot chunk, int x, int y, int z) {
+        return getBlockRgb(chunk, null, x, y, z, 0);
+    }
+
+    @Override
+    public int getBlockRgb(ChunkSnapshot chunk, ChunkSnapshot[] neighbors, int x, int y, int z, int biomeBlendRadius) {
         Material material = chunk.getBlockType(x, y, z);
         MaterialRules rules = rulesByMaterial.get(material);
         if (rules == null)
@@ -166,7 +171,76 @@ public final class CustomBlockColorProvider implements BlockColorProvider {
         if (matched == null)
             return chunk.getBlockData(x, y, z).getMapColor().asRGB() & 0xFFFFFF;
 
-        return applyRule(matched, matched.biome() != BiomeModifier.NONE ? chunk.getBiome(x, y, z) : null);
+        if (matched.biome() == BiomeModifier.NONE)
+            return matched.baseRgb();
+
+        int tint = biomeBlendRadius > 0
+                ? blendBiomeTint(chunk, neighbors, x, y, z, matched.biome(), biomeBlendRadius)
+                : biomeResolver.resolve(chunk.getBiome(x, y, z)).forModifier(matched.biome());
+        return multiplyRgb(matched.baseRgb(), tint);
+    }
+
+    private int blendBiomeTint(ChunkSnapshot center, ChunkSnapshot[] neighbors, int x, int y, int z,
+                               BiomeModifier modifier, int radius) {
+        int r = Math.min(7, radius);
+        int rSum = 0, gSum = 0, bSum = 0, count = 0;
+        Biome lastBiome = null;
+        int lastTint = 0;
+
+        for (int dz = -r; dz <= r; dz++) {
+            int wz = z + dz;
+            int czOff;
+            int lz;
+            if (wz < 0) {
+                czOff = 0;
+                lz = wz + 16;
+            } else if (wz >= 16) {
+                czOff = 2;
+                lz = wz - 16;
+            } else {
+                czOff = 1;
+                lz = wz;
+            }
+            int rowBase = czOff * 3;
+            for (int dx = -r; dx <= r; dx++) {
+                int wx = x + dx;
+                int cxOff;
+                int lx;
+                if (wx < 0) {
+                    cxOff = 0;
+                    lx = wx + 16;
+                } else if (wx >= 16) {
+                    cxOff = 2;
+                    lx = wx - 16;
+                } else {
+                    cxOff = 1;
+                    lx = wx;
+                }
+                ChunkSnapshot snap = (cxOff == 1 && czOff == 1)
+                        ? center
+                        : (neighbors != null ? neighbors[cxOff + rowBase] : null);
+                if (snap == null)
+                    continue;
+                Biome biome = snap.getBiome(lx, y, lz);
+                int tint;
+                if (biome == lastBiome) {
+                    tint = lastTint;
+                } else {
+                    lastBiome = biome;
+                    lastTint = tint = biomeResolver.resolve(biome).forModifier(modifier);
+                }
+                rSum += (tint >> 16) & 0xFF;
+                gSum += (tint >> 8) & 0xFF;
+                bSum += tint & 0xFF;
+                count++;
+            }
+        }
+        if (count == 0)
+            return biomeResolver.resolve(center.getBiome(x, y, z)).forModifier(modifier);
+        int avgR = (rSum + count / 2) / count;
+        int avgG = (gSum + count / 2) / count;
+        int avgB = (bSum + count / 2) / count;
+        return (avgR << 16) | (avgG << 8) | avgB;
     }
 
     /** Evaluates a rule for a given material, block-data string, and biome key (useful for direct lookups & tests). */
@@ -186,13 +260,6 @@ public final class CustomBlockColorProvider implements BlockColorProvider {
             return matched.baseRgb();
         int tint = biomeResolver.resolveByKey(biomeKey).forModifier(matched.biome());
         return multiplyRgb(matched.baseRgb(), tint);
-    }
-
-    private int applyRule(ColorRule rule, Biome biome) {
-        if (rule.biome() == BiomeModifier.NONE)
-            return rule.baseRgb();
-        int tint = biomeResolver.resolve(biome).forModifier(rule.biome());
-        return multiplyRgb(rule.baseRgb(), tint);
     }
 
     public static int multiplyRgb(int baseRgb, int tintRgb) {

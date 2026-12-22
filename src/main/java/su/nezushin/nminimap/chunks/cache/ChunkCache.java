@@ -213,12 +213,12 @@ public class ChunkCache {
             }
 
             synchronized (fileLock(file)) {
-                cachedFiles.remove(chunk);//prevent load from cache if file is being written right now
                 moveWithRetry(tmpFile.toPath(), file.toPath());
                 cachedFiles.add(chunk);
             }
         } catch (Exception ex) {
-            cachedFiles.remove(chunk);
+            if (!file.isFile())
+                cachedFiles.remove(chunk);
             NMinimap.getInstance().getLogger().log(Level.SEVERE, "Failed to save chunk tile to cache", ex);
         } finally {
             // If the move failed, remove the tmp file.

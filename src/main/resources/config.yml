@@ -78,6 +78,25 @@ map-display:
 #true - also display territory under the ceiling
 skip-ceiling: true
 
+# Smooths biome color transitions (water, grass, foliage) across a (2*r + 1)x(2*r + 1) block window,
+# matching Minecraft's Biome Blend setting. 0 = off, 2 = 5x5 (vanilla default), max = 7 (15x15).
+biome-blend-radius: 2
+
+# Water rendering (overridable per world under per-world-settings).
+water-rendering:
+  # vanilla: classic checkerboard depth shading; depth: transparent biome water by depth; disabled: show seabed
+  mode: vanilla
+  # Opacity range for depth mode (0.0 = clear seabed, 1.0 = solid biome water color)
+  min-opacity: 0.25
+  max-opacity: 0.85
+  depth-for-max-opacity: 16
+  # Maximum water depth sampled in blocks
+  max-sampled-depth: 16
+  # Extra darkening applied to water as depth increases (0.0 = none, 1.0 = black)
+  underwater-darken: 0.25
+  # Apply vanilla checkerboard depth shading bands in depth mode
+  checkerboard: false
+
 # Multi-layer underground render (caves under the surface / under the nether roof).
 # Each chunk tile stores the open spaces (layers) of every column. A space is the air, water or lava
 # resting on a solid floor. While nothing solid is above the player, the map shows the surface;
@@ -95,6 +114,19 @@ multi-layer-render:
   darken-min: 0.5
   darken-max: 1.0
   darken-distance: 32
+  # Only render caves connected to the player's current open space (hides sealed caves behind walls).
+  # Runs per player on the visible minimap grid; no extra chunk loads or cache changes needed.
+  connected-caves:
+    # Enable connected-cave flood-fill (BFS) when underground.
+    enable: false
+    # Minimum vertical overlap (in blocks) between two adjacent columns' open spaces to count as connected.
+    # 1 = allows stairs, slabs, and 1-block gaps; 2 = requires full standing headroom.
+    min-overlap: 1
+    # Maximum vertical distance (in blocks) a connected cave may rise above or drop below the player's Y
+    # and still be followed. 0 = strict player-Y slice only (no sloping up/down).
+    max-y-difference: 8
+    # Maximum flood-fill distance (in map pixels) from the player. 0 = unlimited within the minimap.
+    max-distance: 0
   # Blocks that never make the player "underground" and never form a cave floor (tree canopies, trunks,
   # huge mushrooms). They're still drawn when seen from the sky, like on classic maps
   layer-skip-blocks:
@@ -353,6 +385,16 @@ per-world-settings:
     #Allow cache for these worlds? Default is true.
     #Highly suggested set this to false for short-living worlds
     allow-file-cache: true
+
+    #Optional water rendering override. Unspecified fields inherit the top-level water-rendering settings.
+    #water-rendering:
+    #  mode: depth
+    #  min-opacity: 0.25
+    #  max-opacity: 0.85
+    #  depth-for-max-opacity: 16
+    #  max-sampled-depth: 16
+    #  underwater-darken: 0.25
+    #  checkerboard: false
 
     ceiling-blocks:
       - BEDROCK

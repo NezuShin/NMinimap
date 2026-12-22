@@ -27,7 +27,7 @@ public class RenderUtil {
     /**
      * Placeholder when a column has no block for a given layer index.
      */
-    public static final BlockDataInfo EMPTY_BLOCK = new BlockDataInfo(0, LayerData.NO_LAYER, 0,
+    public static final BlockDataInfo EMPTY_BLOCK = new BlockDataInfo(0, 0, LayerData.NO_LAYER, LayerData.NO_LAYER, 0,
             LayerData.NO_LAYER, LayerData.NO_LAYER);
 
     static {
@@ -113,12 +113,29 @@ public class RenderUtil {
                                                        boolean hasCeiling, boolean skipCeiling, Set<Material> ceilingBlocks,
                                                        int maxLayers, int minAirGap) {
         return getBlockLayersAt(c, x, z, minY, maxY, hasCeiling, skipCeiling, ceilingBlocks, maxLayers, minAirGap,
-                Config.blockColorProvider);
+                Config.blockColorProvider, Config.waterRendering.maxSampledDepth());
     }
 
     public static List<BlockDataInfo> getBlockLayersAt(ChunkSnapshot c, int x, int z, int minY, int maxY,
                                                        boolean hasCeiling, boolean skipCeiling, Set<Material> ceilingBlocks,
                                                        int maxLayers, int minAirGap, BlockColorProvider colorProvider) {
+        return getBlockLayersAt(c, x, z, minY, maxY, hasCeiling, skipCeiling, ceilingBlocks, maxLayers, minAirGap,
+                colorProvider, Config.waterRendering.maxSampledDepth());
+    }
+
+    public static List<BlockDataInfo> getBlockLayersAt(ChunkSnapshot c, int x, int z, int minY, int maxY,
+                                                       boolean hasCeiling, boolean skipCeiling, Set<Material> ceilingBlocks,
+                                                       int maxLayers, int minAirGap, BlockColorProvider colorProvider,
+                                                       int maxWaterDepth) {
+        return getBlockLayersAt(c, null, x, z, minY, maxY, hasCeiling, skipCeiling, ceilingBlocks, maxLayers,
+                minAirGap, colorProvider, maxWaterDepth, 0);
+    }
+
+    public static List<BlockDataInfo> getBlockLayersAt(ChunkSnapshot c, ChunkSnapshot[] neighbors, int x, int z,
+                                                       int minY, int maxY, boolean hasCeiling, boolean skipCeiling,
+                                                       Set<Material> ceilingBlocks, int maxLayers, int minAirGap,
+                                                       BlockColorProvider colorProvider, int maxWaterDepth,
+                                                       int biomeBlendRadius) {
         List<BlockDataInfo> layers = new ArrayList<>();
         int y = topSurfaceY(c, x, z, maxY);
         if (y < minY)
@@ -153,7 +170,8 @@ public class RenderUtil {
                         ? (firstDrawnY != Integer.MIN_VALUE ? firstDrawnY : floorY)
                         : liquidSurfaceY(c, x, z, floorY, topY);
                 if (drawY >= minY)
-                    layers.add(blockDataAt(c, x, z, drawY, minY, floorY, topY, colorProvider));
+                    layers.add(blockDataAt(c, neighbors, x, z, drawY, minY, floorY, topY,
+                            colorProvider, maxWaterDepth, biomeBlendRadius));
             }
 
             while (y >= minY && !isPassable(c.getBlockType(x, y, z))) {
@@ -183,14 +201,32 @@ public class RenderUtil {
         return surfaceY;
     }
 
-    private static BlockDataInfo blockDataAt(ChunkSnapshot c, int x, int z, int drawY, int minY, int floorY, int topY,
-                                             BlockColorProvider colorProvider) {
-        int rgb = colorProvider.getBlockRgb(c, x, drawY, z);
-        var waterDepth = 0;
+    private static BlockDataInfo blockDataAt(ChunkSnapshot c, ChunkSnapshot[] neighbors, int x, int z, int drawY,
+                                             int minY, int floorY, int topY, BlockColorProvider colorProvider,
+                                             int maxWaterDepth, int biomeBlendRadius) {
+        int rgb = colorProvider.getBlockRgb(c, neighbors, x, drawY, z, biomeBlendRadius);
+        int waterDepth = 0;
+        int bottomRgb = rgb;
+        int bottomY = drawY;
         if (waterLike.contains(c.getBlockType(x, drawY, z))) {
-            waterDepth = getWaterDepth(c, x, drawY, z, drawY - 12, minY);
+            int sampledMax = Math.max(1, maxWaterDepth);
+            int limitY = Math.max(minY, Math.max(floorY, drawY - sampledMax));
+            int y = drawY;
+            while (y > limitY && waterLike.contains(c.getBlockType(x, y, z))) {
+                y--;
+            }
+            if (y == limitY && waterLike.contains(c.getBlockType(x, y, z))) {
+                waterDepth = Math.min(sampledMax, drawY - y + 1);
+                bottomY = Math.max(minY, floorY);
+            } else {
+                waterDepth = drawY - y;
+                bottomY = y;
+            }
+            if (waterDepth > 0 && bottomY >= minY && !waterLike.contains(c.getBlockType(x, bottomY, z))) {
+                bottomRgb = colorProvider.getBlockRgb(c, neighbors, x, bottomY, z, biomeBlendRadius);
+            }
         }
-        return new BlockDataInfo(rgb, drawY, waterDepth, floorY, topY);
+        return new BlockDataInfo(rgb, bottomRgb, drawY, bottomY, waterDepth, floorY, topY);
     }
 
     /**
@@ -200,22 +236,23 @@ public class RenderUtil {
      */
     public static BlockDataInfo getMostCommonBlockData(List<BlockDataInfo>[] columns, int x, int z, int scale, BlockDataInfo anchor) {
         // Insertion-ordered so ties go to the first color seen.
-        Map<Integer, Integer> map = new LinkedHashMap<>();
-        Map<Integer, Integer> drawY = new HashMap<>();
-        Map<Integer, Integer> waterDepth = new HashMap<>();
-        for (var i = 0; i < scale; i++)
-            for (var dx = 0; dx <= i; dx++)
-                for (var dz = 0; dz <= i; dz++) {
-                    var info = overlapping(columns[((x * scale) + dx) + (((z * scale) + dz) * 16)], anchor);
-                    if (info == null)
-                        continue;
-                    int rgb = info.rgb();
+        Map<SampleKey, Integer> map = new LinkedHashMap<>();
+        Map<SampleKey, Integer> drawY = new HashMap<>();
+        Map<SampleKey, Integer> bottomY = new HashMap<>();
+        Map<SampleKey, Integer> waterDepthSum = new HashMap<>();
+        for (var dx = 0; dx < scale; dx++)
+            for (var dz = 0; dz < scale; dz++) {
+                var info = overlapping(columns[((x * scale) + dx) + (((z * scale) + dz) * 16)], anchor);
+                if (info == null)
+                    continue;
+                var key = new SampleKey(info.rgb(), info.bottomRgb(), info.waterDepth() > 0);
 
-                    map.put(rgb, map.getOrDefault(rgb, 0) + 1);
-                    drawY.put(rgb, info.drawY());
-                    waterDepth.put(rgb, Math.max(info.waterDepth(), waterDepth.getOrDefault(rgb, 0)));
-                }
-        Integer data = null;
+                map.put(key, map.getOrDefault(key, 0) + 1);
+                drawY.put(key, info.drawY());
+                bottomY.put(key, info.bottomY());
+                waterDepthSum.put(key, waterDepthSum.getOrDefault(key, 0) + info.waterDepth());
+            }
+        SampleKey data = null;
         int bestCount = 0;
         for (var entry : map.entrySet()) {
             if (entry.getValue() > bestCount) { // strict '>' keeps the first-seen colour on a tie
@@ -226,7 +263,12 @@ public class RenderUtil {
         if (data == null)
             return EMPTY_BLOCK;
 
-        return new BlockDataInfo(data, drawY.get(data), waterDepth.get(data), anchor.floorY(), anchor.topY());
+        int avgDepth = data.water() ? Math.max(1, (waterDepthSum.get(data) + bestCount / 2) / bestCount) : 0;
+        return new BlockDataInfo(data.rgb(), data.bottomRgb(), drawY.get(data), bottomY.get(data), avgDepth,
+                anchor.floorY(), anchor.topY());
+    }
+
+    private record SampleKey(int rgb, int bottomRgb, boolean water) {
     }
 
     private static BlockDataInfo overlapping(List<BlockDataInfo> layers, BlockDataInfo anchor) {

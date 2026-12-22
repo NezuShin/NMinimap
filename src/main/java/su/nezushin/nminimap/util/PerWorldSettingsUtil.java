@@ -4,6 +4,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import su.nezushin.nminimap.util.config.Config;
 import su.nezushin.nminimap.util.config.PerWorldSettings;
+import su.nezushin.nminimap.util.config.WaterRenderingSettings;
 
 import java.util.EnumSet;
 import java.util.Map;
@@ -72,5 +73,16 @@ public class PerWorldSettingsUtil {
         if (settings != null && settings.ceilingBlocks() != null)
             return settings.ceilingBlocks();
         return DEFAULT_CEILING_BLOCKS;
+    }
+
+    public static WaterRenderingSettings getWaterRendering(World world) {
+        return getWaterRendering(world.getName());
+    }
+
+    public static WaterRenderingSettings getWaterRendering(String worldName) {
+        var settings = find(worldName);
+        if (settings != null && settings.waterRendering() != null)
+            return settings.waterRendering();
+        return Config.waterRendering;
     }
 }

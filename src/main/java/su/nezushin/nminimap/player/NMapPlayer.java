@@ -18,6 +18,7 @@ import su.nezushin.nminimap.api.events.AsyncMapRenderEvent;
 import su.nezushin.nminimap.api.events.AsyncMarkerRenderEvent;
 import su.nezushin.nminimap.chunks.ChunkEntry;
 import su.nezushin.nminimap.chunks.ChunkManager;
+import su.nezushin.nminimap.chunks.ChunkTile;
 import su.nezushin.nminimap.chunks.LayerData;
 import su.nezushin.nminimap.frames.FrameLayer;
 import su.nezushin.nminimap.packets.encoding.PaletteMapEncoder;
@@ -39,7 +40,7 @@ public class NMapPlayer implements AnvilORMSerializable {
 
     private Player player;
 
-    private transient UndergroundLayer activeLayer;
+    private transient volatile UndergroundLayer activeLayer;
 
     private transient volatile PlayerCavity lastCavity;
 
@@ -156,45 +157,133 @@ public class NMapPlayer implements AnvilORMSerializable {
 
         final var cavity = findPlayerCavity(chunkManager, worldName, px, playerY, pz, layer);
         final boolean underground = !cavity.sky();
+        final boolean useConnected = underground && Config.multiLayerConnectedCaves;
+
+        final int gridH = mapSize + 1; // row 0 corresponds to z = -1 (hillshade seed)
+        ChunkTile[] cellTiles = null;
+        byte[] cellIdxX = null;
+        byte[] cellIdxZ = null;
+        boolean[] cellOutside = null;
+        int[] connectedLayers = null;
+
+        if (useConnected) {
+            int cellCount = mapSize * gridH;
+            cellTiles = new ChunkTile[cellCount];
+            cellIdxX = new byte[cellCount];
+            cellIdxZ = new byte[cellCount];
+            cellOutside = layer != null ? new boolean[cellCount] : null;
+            int maxLayerCount = 1;
+            long now = System.currentTimeMillis();
+
+            for (var x = 0; x < mapSize; x++) {
+                var wx = px + (x - half) * scale;
+                var cx = Math.floorDiv(wx, 16);
+                var idxX = (byte) Math.floorDiv(Math.floorMod(wx, 16), scale);
+                int lastCz = Integer.MIN_VALUE;
+                boolean lastOutside = false;
+                ChunkTile lastTile = null;
+
+                for (var gy = 0; gy < gridH; gy++) {
+                    var wz = pz + ((gy - 1) - half) * scale;
+                    var cz = Math.floorDiv(wz, 16);
+                    var idxZ = (byte) Math.floorDiv(Math.floorMod(wz, 16), scale);
+
+                    boolean outsideLayer = layer != null && !NMinimap.getInstance().getWorldGuardManager()
+                            .isInsideLayer(new Location(world, wx, layer.renderFromY(), wz), layer);
+
+                    ChunkTile tile;
+                    if (lastTile != null && cz == lastCz && outsideLayer == lastOutside) {
+                        tile = lastTile;
+                    } else {
+                        var chunk = new ChunkEntry(worldName, cx, cz, outsideLayer ? null : layer);
+                        tile = chunkManager.getOrRenderChunk(chunk);
+                        chunkManager.getLastChunkUse().put(chunk, now);
+                        lastCz = cz;
+                        lastOutside = outsideLayer;
+                        lastTile = tile;
+                    }
+
+                    int cell = x + gy * mapSize;
+                    cellTiles[cell] = tile;
+                    cellIdxX[cell] = idxX;
+                    cellIdxZ[cell] = idxZ;
+                    if (cellOutside != null)
+                        cellOutside[cell] = outsideLayer;
+                    maxLayerCount = Math.max(maxLayerCount, tile.layerCount());
+                }
+            }
+
+            connectedLayers = computeConnectedLayers(
+                    cellTiles, cellIdxX, cellIdxZ, cellOutside,
+                    mapSize, gridH, half, scale, chunkSize,
+                    playerY, cavity, maxLayerCount);
+        }
 
         for (var x = 0; x < mapSize; x++) {
             int northY = LayerData.NO_LAYER;
             // Row -1 is not drawn, it only seeds the hillshade of row 0
             for (var z = -1; z < mapSize; z++) {
-                var wx = px + (x - half) * scale;
-                var wz = pz + (z - half) * scale;
+                ChunkTile tile;
+                int indexXX;
+                int indexZZ;
+                boolean outsideLayer;
+                int cell = x + (z + 1) * mapSize;
 
-                var cx = Math.floorDiv(wx, 16);
-                var cz = Math.floorDiv(wz, 16);
+                if (useConnected) {
+                    tile = cellTiles[cell];
+                    indexXX = cellIdxX[cell];
+                    indexZZ = cellIdxZ[cell];
+                    outsideLayer = cellOutside != null && cellOutside[cell];
+                } else {
+                    var wx = px + (x - half) * scale;
+                    var wz = pz + (z - half) * scale;
 
-                var localX = Math.floorMod(wx, 16);
-                var localZ = Math.floorMod(wz, 16);
+                    var cx = Math.floorDiv(wx, 16);
+                    var cz = Math.floorDiv(wz, 16);
 
-                // Blocks outside the WG layer region are drawn from the normal surface chunk
-                boolean outsideLayer = layer != null && !NMinimap.getInstance().getWorldGuardManager()
-                        .isInsideLayer(new Location(world, wx, layer.renderFromY(), wz), layer);
+                    var localX = Math.floorMod(wx, 16);
+                    var localZ = Math.floorMod(wz, 16);
 
-                var chunk = new ChunkEntry(worldName, cx, cz, outsideLayer ? null : layer);
-                var tile = chunkManager.getOrRenderChunk(chunk);
+                    // Blocks outside the WG layer region are drawn from the normal surface chunk
+                    outsideLayer = layer != null && !NMinimap.getInstance().getWorldGuardManager()
+                            .isInsideLayer(new Location(world, wx, layer.renderFromY(), wz), layer);
 
-                chunkManager.getLastChunkUse().put(chunk, System.currentTimeMillis());
+                    var chunk = new ChunkEntry(worldName, cx, cz, outsideLayer ? null : layer);
+                    tile = chunkManager.getOrRenderChunk(chunk);
 
-                var indexXX = Math.floorDiv(localX, scale);
-                var indexZZ = Math.floorDiv(localZ, scale);
+                    chunkManager.getLastChunkUse().put(chunk, System.currentTimeMillis());
+
+                    indexXX = Math.floorDiv(localX, scale);
+                    indexZZ = Math.floorDiv(localZ, scale);
+                }
 
                 int layerIndex = 0;
                 float aboveDarken = 0f;
                 if (underground && !outsideLayer) {
-                    layerIndex = tile.containingIndex(scale, indexXX, indexZZ, chunkSize, playerY);
-                    if (layerIndex < 0) {
-                        // Inside solid blocks: show the floor above, dimmed if it's hidden above the player's ceiling
-                        layerIndex = tile.aboveIndex(scale, indexXX, indexZZ, chunkSize, playerY);
-                        if (layerIndex >= 0) {
-                            int floorY = tile.floorY(layerIndex, scale, indexXX, indexZZ, chunkSize);
-                            if (floorY > cavity.topY())
-                                aboveDarken = aboveLayerDarken(floorY - playerY);
-                        } else {
+                    if (useConnected) {
+                        layerIndex = connectedLayers[cell];
+                        if (layerIndex < 0) {
+                            // Disconnected cave or solid rock: never reveal hidden upper caves; show only the darkened surface
                             layerIndex = 0;
+                            if (tile.topY(0, scale, indexXX, indexZZ, chunkSize) == LayerData.SKY) {
+                                int floorY = tile.floorY(0, scale, indexXX, indexZZ, chunkSize);
+                                aboveDarken = aboveLayerDarken(Math.max(0, floorY - playerY));
+                            } else {
+                                aboveDarken = Config.multiLayerDarkenMax;
+                            }
+                        }
+                    } else {
+                        layerIndex = tile.containingIndex(scale, indexXX, indexZZ, chunkSize, playerY);
+                        if (layerIndex < 0) {
+                            // Inside solid blocks: show the floor above, dimmed if it's hidden above the player's ceiling
+                            layerIndex = tile.aboveIndex(scale, indexXX, indexZZ, chunkSize, playerY);
+                            if (layerIndex >= 0) {
+                                int floorY = tile.floorY(layerIndex, scale, indexXX, indexZZ, chunkSize);
+                                if (floorY > cavity.topY())
+                                    aboveDarken = aboveLayerDarken(floorY - playerY);
+                            } else {
+                                layerIndex = 0;
+                            }
                         }
                     }
                 }
@@ -232,6 +321,197 @@ public class NMapPlayer implements AnvilORMSerializable {
         if (!Config.rgbMode)
             t = Math.round(t * 16f) / 16f;
         return min + (max - min) * t;
+    }
+
+    /**
+     * Flood-fills open layers connected to the player's cavity across the visible minimap grid.
+     * Returns per-cell layer index, or {@code -1} for cells not connected to the player's open space.
+     */
+    private static int[] computeConnectedLayers(ChunkTile[] cellTiles, byte[] cellIdxX, byte[] cellIdxZ,
+                                                boolean[] cellOutside, int gridW, int gridH, int half,
+                                                int scale, int chunkSize, int playerY, PlayerCavity cavity,
+                                                int maxLayerCount) {
+        int cellCount = gridW * gridH;
+        int[] connectedLayer = new int[cellCount];
+        Arrays.fill(connectedLayer, -1);
+
+        boolean[] visited = new boolean[cellCount * maxLayerCount];
+        int[] queue = new int[Math.min(cellCount * maxLayerCount, Math.max(256, cellCount))];
+        int head = 0, tail = 0;
+
+        final int minOverlap = Config.multiLayerConnectedMinOverlap;
+        final int maxYDiff = Config.multiLayerConnectedMaxYDiff;
+        final int maxDistance = Config.multiLayerConnectedMaxDistance;
+
+        int startX = half;
+        int startGy = half + 1;
+        int startCell = startX + startGy * gridW;
+
+        // 1. Prefer an exact playerY match at the player's own cell
+        tail = seedContainingCell(startCell, cellTiles, cellIdxX, cellIdxZ, cellOutside,
+                scale, chunkSize, playerY, maxLayerCount, visited, connectedLayer, queue, tail);
+        // 2. If the player's column is missing the layer at playerY (e.g. max-layers cutoff or hugging a wall),
+        //    seed from adjacent cells containing playerY before falling back to cavity overlap
+        if (tail == 0) {
+            for (var dir : NEIGHBOURS) {
+                int nx = startX + dir[0];
+                int ngy = startGy + dir[1];
+                if (nx >= 0 && nx < gridW && ngy >= 0 && ngy < gridH) {
+                    tail = seedContainingCell(nx + ngy * gridW, cellTiles, cellIdxX, cellIdxZ, cellOutside,
+                            scale, chunkSize, playerY, maxLayerCount, visited, connectedLayer, queue, tail);
+                }
+            }
+        }
+        // 3. Final fallback (e.g. scale > 1 representative shift): match cavity overlap within maxYDiff
+        if (tail == 0) {
+            tail = seedOverlappingCell(startCell, cellTiles, cellIdxX, cellIdxZ, cellOutside,
+                    scale, chunkSize, playerY, cavity, maxYDiff, maxLayerCount, visited, connectedLayer, queue, tail);
+            if (tail == 0) {
+                for (var dir : NEIGHBOURS) {
+                    int nx = startX + dir[0];
+                    int ngy = startGy + dir[1];
+                    if (nx >= 0 && nx < gridW && ngy >= 0 && ngy < gridH) {
+                        tail = seedOverlappingCell(nx + ngy * gridW, cellTiles, cellIdxX, cellIdxZ, cellOutside,
+                                scale, chunkSize, playerY, cavity, maxYDiff, maxLayerCount, visited, connectedLayer, queue, tail);
+                    }
+                }
+            }
+        }
+
+        int dist = 0;
+        int levelEnd = tail;
+        while (head < tail) {
+            if (head == levelEnd) {
+                dist++;
+                if (maxDistance > 0 && dist >= maxDistance)
+                    break;
+                levelEnd = tail;
+            }
+
+            int state = queue[head++];
+            int cell = state / maxLayerCount;
+            int curLayer = state % maxLayerCount;
+            int cx = cell % gridW;
+            int cgy = cell / gridW;
+
+            var curTile = cellTiles[cell];
+            int curIdxX = cellIdxX[cell];
+            int curIdxZ = cellIdxZ[cell];
+            int curFloor = curTile.floorY(curLayer, scale, curIdxX, curIdxZ, chunkSize);
+            if (curFloor == LayerData.NO_LAYER)
+                continue;
+            int curTop = curTile.topY(curLayer, scale, curIdxX, curIdxZ, chunkSize);
+
+            for (var dir : NEIGHBOURS) {
+                int nx = cx + dir[0];
+                int ngy = cgy + dir[1];
+                if (nx < 0 || nx >= gridW || ngy < 0 || ngy >= gridH)
+                    continue;
+                int nextCell = nx + ngy * gridW;
+                if (cellOutside != null && cellOutside[nextCell])
+                    continue;
+
+                var nextTile = cellTiles[nextCell];
+                int nextIdxX = cellIdxX[nextCell];
+                int nextIdxZ = cellIdxZ[nextCell];
+                int layerCount = nextTile.layerCount();
+                int baseState = nextCell * maxLayerCount;
+
+                for (int nextLayer = 0; nextLayer < layerCount; nextLayer++) {
+                    int nextState = baseState + nextLayer;
+                    if (visited[nextState])
+                        continue;
+
+                    int nextFloor = nextTile.floorY(nextLayer, scale, nextIdxX, nextIdxZ, chunkSize);
+                    if (nextFloor == LayerData.NO_LAYER)
+                        continue;
+                    int nextTop = nextTile.topY(nextLayer, scale, nextIdxX, nextIdxZ, chunkSize);
+
+                    // Don't climb out of a cave mouth onto sky terrain above the player's cave ceiling
+                    if (nextTop == LayerData.SKY && nextFloor > cavity.topY())
+                        continue;
+
+                    int yDiff = playerY < nextFloor ? nextFloor - playerY
+                            : (playerY > nextTop ? playerY - nextTop : 0);
+                    if (yDiff > maxYDiff)
+                        continue;
+
+                    int overlapBottom = Math.max(curFloor, nextFloor) + 1;
+                    int overlapTop = Math.min(curTop, nextTop);
+                    if (overlapTop - overlapBottom + 1 < minOverlap)
+                        continue;
+
+                    visited[nextState] = true;
+                    if (connectedLayer[nextCell] < 0)
+                        connectedLayer[nextCell] = nextLayer;
+                    if (tail == queue.length)
+                        queue = Arrays.copyOf(queue, queue.length * 2);
+                    queue[tail++] = nextState;
+                }
+            }
+        }
+
+        return connectedLayer;
+    }
+
+    private static int seedContainingCell(int cell, ChunkTile[] cellTiles, byte[] cellIdxX, byte[] cellIdxZ,
+                                          boolean[] cellOutside, int scale, int chunkSize, int playerY,
+                                          int maxLayerCount, boolean[] visited, int[] connectedLayer,
+                                          int[] queue, int tail) {
+        if (cellOutside != null && cellOutside[cell])
+            return tail;
+
+        int layerIdx = cellTiles[cell].containingIndex(scale, cellIdxX[cell], cellIdxZ[cell], chunkSize, playerY);
+        return enqueueSeed(cell, layerIdx, maxLayerCount, visited, connectedLayer, queue, tail);
+    }
+
+    private static int seedOverlappingCell(int cell, ChunkTile[] cellTiles, byte[] cellIdxX, byte[] cellIdxZ,
+                                           boolean[] cellOutside, int scale, int chunkSize, int playerY,
+                                           PlayerCavity cavity, int maxYDiff, int maxLayerCount, boolean[] visited,
+                                           int[] connectedLayer, int[] queue, int tail) {
+        if (cellOutside != null && cellOutside[cell])
+            return tail;
+
+        var tile = cellTiles[cell];
+        int idxX = cellIdxX[cell];
+        int idxZ = cellIdxZ[cell];
+        int layerIdx = -1;
+        int bestOverlap = 0;
+        int layerCount = tile.layerCount();
+        for (int i = 0; i < layerCount; i++) {
+            int floorY = tile.floorY(i, scale, idxX, idxZ, chunkSize);
+            if (floorY == LayerData.NO_LAYER)
+                continue;
+            int topY = tile.topY(i, scale, idxX, idxZ, chunkSize);
+            if (topY == LayerData.SKY && floorY > cavity.topY())
+                continue;
+            int yDiff = playerY < floorY ? floorY - playerY
+                    : (playerY > topY ? playerY - topY : 0);
+            if (yDiff > maxYDiff)
+                continue;
+            int overlap = Math.min(topY, cavity.topY()) - Math.max(floorY, cavity.floorY());
+            if (overlap > bestOverlap) {
+                bestOverlap = overlap;
+                layerIdx = i;
+            }
+        }
+        return enqueueSeed(cell, layerIdx, maxLayerCount, visited, connectedLayer, queue, tail);
+    }
+
+    private static int enqueueSeed(int cell, int layerIdx, int maxLayerCount, boolean[] visited,
+                                   int[] connectedLayer, int[] queue, int tail) {
+        if (layerIdx < 0)
+            return tail;
+
+        int state = cell * maxLayerCount + layerIdx;
+        if (!visited[state]) {
+            visited[state] = true;
+            if (connectedLayer[cell] < 0)
+                connectedLayer[cell] = layerIdx;
+            if (tail < queue.length)
+                queue[tail++] = state;
+        }
+        return tail;
     }
 
     private Component prepareMarkers() {
