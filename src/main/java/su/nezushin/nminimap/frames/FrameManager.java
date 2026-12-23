@@ -159,30 +159,42 @@ public class FrameManager {
             }
 
             var variants = definition.isRound() ? GlyphVariant.ROUND_FRAME : GlyphVariant.SQUARE_FRAME;
-            var symbols = new String[variants.length];
+            var imageNames = new String[variants.length];
+            var written = new ArrayList<File>(variants.length);
 
-            for (var i = 0; i < variants.length; i++) {
-                var imageName = id + variants[i].suffix();
-                boolean packed;
+            try {
+                for (var i = 0; i < variants.length; i++) {
+                    imageNames[i] = id + variants[i].suffix();
+                    var outFile = context.imageFile(imageNames[i]);
+                    boolean packed;
 
-                if (definition.isRound()) {
-                    packed = ImageCanvasUtil.processFramePng(image, variants[i].colors(), context.imageFile(imageName),
-                            definition.rotateWithPlayer(), definition.inverseRotation(), definition.inset());
-                    if (!packed)
-                        logger.severe("Frame texture \"" + definition.texture() + "\" is too large to pack (max 256x256 after slicing into 256px rows)!");
-                } else {
-                    packed = ImageCanvasUtil.processSquareFramePng(image, variants[i].colors(), context.imageFile(imageName),
-                            definition.offsetX(), definition.offsetY(), definition.rotateWithPlayer(),
-                            definition.inverseRotation(), definition.preserveCenter());
-                    if (!packed)
-                        logger.severe("Frame texture \"" + definition.texture() + "\" has unsupported size (max 254x256, min height 5)!");
+                    if (definition.isRound()) {
+                        packed = ImageCanvasUtil.processFramePng(image, variants[i].colors(), outFile,
+                                definition.rotateWithPlayer(), definition.inverseRotation(), definition.inset());
+                        if (!packed)
+                            logger.severe("Frame texture \"" + definition.texture() + "\" is too large to pack (max 256x256 after slicing into 256px rows)!");
+                    } else {
+                        packed = ImageCanvasUtil.processSquareFramePng(image, variants[i].colors(), outFile,
+                                definition.offsetX(), definition.offsetY(), definition.rotateWithPlayer(),
+                                definition.inverseRotation(), definition.preserveCenter());
+                        if (!packed)
+                            logger.severe("Frame texture \"" + definition.texture() + "\" has unsupported size (max 254x256, min height 5)!");
+                    }
+
+                    if (!packed) {
+                        written.forEach(File::delete);
+                        return null;
+                    }
+                    written.add(outFile);
                 }
-
-                if (!packed)
-                    return null;
-
-                symbols[i] = context.registerGlyph(imageName);
+            } catch (Exception ex) {
+                written.forEach(File::delete);
+                throw ex;
             }
+
+            var symbols = new String[variants.length];
+            for (var i = 0; i < variants.length; i++)
+                symbols[i] = context.registerGlyph(imageNames[i]);
 
             return symbols;
         } catch (Exception ex) {

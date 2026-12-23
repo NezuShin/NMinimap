@@ -58,6 +58,8 @@ public class ResourcepackManager {
             markersDir.mkdirs();
             framesDir.mkdirs();
 
+            cleanDirectory(texturesDir);
+
             copyDefaultImages(markersDir, framesDir);
             if (Config.resourcepackCopyShaders)
                 writeShaders(resourcepackDir, namespaceDir);
@@ -81,6 +83,14 @@ public class ResourcepackManager {
         } catch (Exception ex) {
             ex.printStackTrace();
         }
+    }
+
+    private void cleanDirectory(File dir) {
+        var contents = dir.listFiles();
+        if (contents == null)
+            return;
+        for (var entry : contents)
+            ZipUtil.deleteDirectory(entry);
     }
 
     private void copyDefaultImages(File markersDir, File framesDir) {

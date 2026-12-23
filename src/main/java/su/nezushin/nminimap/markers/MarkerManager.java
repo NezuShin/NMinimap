@@ -8,6 +8,7 @@ import su.nezushin.nminimap.util.config.Config;
 
 import javax.imageio.ImageIO;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -59,15 +60,26 @@ public class MarkerManager {
                     continue;
                 }
 
-                var symbols = new String[GlyphVariant.MARKER.length];
+                var variants = GlyphVariant.MARKER;
+                var imageNames = new String[variants.length];
+                var written = new ArrayList<File>(variants.length);
                 var flags = ImageCanvasUtil.markerFlags(Config.getMarkerKeepUpright(markerName));
                 var size = Config.getMarkerSize(markerName);
-                for (var i = 0; i < GlyphVariant.MARKER.length; i++) {
-                    var imageName = markerName + GlyphVariant.MARKER[i].suffix();
-                    ImageCanvasUtil.processPng(image, GlyphVariant.MARKER[i].colors(), context.imageFile(imageName),
-                            size, 1, flags);
-                    symbols[i] = context.registerGlyph(imageName);
+                try {
+                    for (var i = 0; i < variants.length; i++) {
+                        imageNames[i] = markerName + variants[i].suffix();
+                        var outFile = context.imageFile(imageNames[i]);
+                        ImageCanvasUtil.processPng(image, variants[i].colors(), outFile, size, 1, flags);
+                        written.add(outFile);
+                    }
+                } catch (Exception ex) {
+                    written.forEach(File::delete);
+                    throw ex;
                 }
+
+                var symbols = new String[variants.length];
+                for (var i = 0; i < variants.length; i++)
+                    symbols[i] = context.registerGlyph(imageNames[i]);
                 markerImages.put(markerName, symbols);
             } catch (Exception ex) {
                 context.logger().severe("Marker image \"" + markerName + "\" could not be packed: " + ex.getMessage());
