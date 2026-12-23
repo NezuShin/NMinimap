@@ -31,10 +31,12 @@ public class Config {
     public static FileConfiguration config;
 
     public static int mapId, maxRenderThreads = 30, mysqlPort, mapRenderInterval, mapPixelSize = 40, wgRegionUpdateInterval, mobRadarUpdateInterval,
-            mapDisplayOffsetX = 60, mapDisplayOffsetY = 60, mapDisplayScale = 6,
+            mapDisplayOffsetX = 60, mapDisplayOffsetY = 60, mapDisplayScaleDefault = 0,
             multiLayerMaxLayers = 4, multiLayerMinAirGap = 1, multiLayerDarkenDistance = 32,
             multiLayerConnectedMinOverlap = 1, multiLayerConnectedMaxYDiff = 8, multiLayerConnectedMaxDistance = 0,
             biomeBlendRadius = 2;
+
+    public static List<Integer> mapDisplayScaleAllowed = List.of(1, 2, 4, 6, 8);
 
     public static double maxScale = 8.0;
 
@@ -113,6 +115,7 @@ public class Config {
         } else {
             config = YamlConfiguration.loadConfiguration(configFile);
             migrateLegacyCopyDefaults();
+            migrateLegacyMapDisplayScale();
 
             if (config.getBoolean("config.allow-config-updates", true))
                 try {
@@ -276,12 +279,12 @@ public class Config {
         packMcMetaChangeEnabled = config.getBoolean("resourcepack.pack-mcmeta.enable");
         packUseFormats = config.getBoolean("resourcepack.pack-mcmeta.use-formats", false);
 
-        int maxPixelSize = rgbMode ? 126 : 127;
-        mapPixelSize = Math.max(Math.min(config.getInt("map-pixel-size", maxPixelSize), maxPixelSize), 10);
+        mapPixelSize = Math.max(Math.min(config.getInt("map-pixel-size", 126), 126), 10);
 
         mapDisplayOffsetX = config.getInt("map-display.offset.x", 60);
         mapDisplayOffsetY = config.getInt("map-display.offset.y", 60);
-        mapDisplayScale = Math.max(1, config.getInt("map-display.scale", 6));
+        mapDisplayScaleAllowed = loadAllowedUiScales(config);
+        mapDisplayScaleDefault = loadDefaultUiScale(config);
 
         var worldBlacklistRegexString = config.getString("disallowed-worlds.regex", "");
 
@@ -353,6 +356,84 @@ public class Config {
             if (!config.contains(key))
                 config.set(key, legacy);
         }
+    }
+
+    private static void migrateLegacyMapDisplayScale() {
+        if (!config.contains("map-display.scale") || config.isConfigurationSection("map-display.scale"))
+            return;
+
+        var legacy = config.getString("map-display.scale");
+        config.set("map-display.scale", null);
+        if (legacy != null && !legacy.isBlank()) {
+            try {
+                config.set("map-display.scale.default", Integer.parseInt(legacy.trim()));
+            } catch (NumberFormatException ex) {
+                config.set("map-display.scale.default", legacy.trim());
+            }
+        }
+    }
+
+    private static List<Integer> loadAllowedUiScales(FileConfiguration config) {
+        if (!config.contains("map-display.scale.allowed"))
+            return List.of(1, 2, 4, 6, 8);
+
+        var raw = config.getList("map-display.scale.allowed");
+        if (raw == null)
+            return List.of(1, 2, 4, 6, 8);
+
+        var logger = NMinimap.getInstance().getLogger();
+        var result = new LinkedHashSet<Integer>();
+        for (var entry : raw) {
+            if (entry == null)
+                continue;
+            var str = entry.toString().trim();
+            if (str.equalsIgnoreCase("auto"))
+                continue;
+            try {
+                int value = entry instanceof Number n ? n.intValue() : Integer.parseInt(str);
+                if (value >= 1 && value <= 16) {
+                    result.add(value);
+                } else {
+                    logger.warning("Ignoring out-of-range value '" + str + "' in map-display.scale.allowed (must be 1..16)");
+                }
+            } catch (NumberFormatException ex) {
+                logger.warning("Ignoring invalid value '" + str + "' in map-display.scale.allowed (must be an integer 1..16)");
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static int loadDefaultUiScale(FileConfiguration config) {
+        var raw = config.getString("map-display.scale.default", "auto");
+        if (raw == null || raw.isBlank() || raw.trim().equalsIgnoreCase("auto"))
+            return 0;
+
+        var logger = NMinimap.getInstance().getLogger();
+        try {
+            int value = Integer.parseInt(raw.trim());
+            if (value >= 1 && value <= 16) {
+                if (!mapDisplayScaleAllowed.isEmpty() && !mapDisplayScaleAllowed.contains(value)) {
+                    logger.warning("map-display.scale.default (" + value + ") is not in map-display.scale.allowed");
+                }
+                return value;
+            }
+        } catch (NumberFormatException ignored) {
+        }
+
+        logger.warning("Invalid map-display.scale.default '" + raw + "', falling back to auto");
+        return 0;
+    }
+
+    public static boolean isUiScaleAllowed(int uiScale) {
+        return uiScale == 0 || mapDisplayScaleAllowed.contains(uiScale);
+    }
+
+    public static String formatAllowedUiScales() {
+        var parts = new ArrayList<String>(mapDisplayScaleAllowed.size() + 1);
+        parts.add("auto");
+        for (var value : mapDisplayScaleAllowed)
+            parts.add(String.valueOf(value));
+        return String.join(", ", parts);
     }
 
     public static void copyDefaults(String resourcePath, File dest, boolean force) {
@@ -548,6 +629,7 @@ public class Config {
                     isRound,
                     mapBoolean(raw, "rotate-with-player", false),
                     mapBoolean(raw, "inverse-rotation", false),
+                    mapBoolean(raw, "preserve-center", false),
                     Math.max(0, Math.min(255, mapInt(raw, "inset", 0))),
                     offsetX,
                     offsetY,

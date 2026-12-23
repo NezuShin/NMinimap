@@ -4,7 +4,7 @@ map-id: 0
 
 #Use full 24-bit RGB encoding (2x2 map texels per minimap pixel) instead of the 61-color vanilla map palette?
 # - true: full RGB support. Uses 1 map when map-pixel-size <= 63, or 4 maps when 64..126.
-# - false: classic 1-map vanilla palette fallback (lower bandwidth for large maps, supports up to 127).
+# - false: classic 1-map vanilla palette fallback (lower bandwidth for large maps).
 rgb-mode: true
 
 #Map is rendered and cached by chunks
@@ -56,22 +56,32 @@ command-permission:
   apply-to-minimap: false
 
 
-#Map size in pixels. Minimum value is 10; Maximum is 126 in rgb-mode (127 when rgb-mode is false).
+#Map size in pixels. Minimum value is 10; Maximum is 126.
 #The value is baked into shader, so changing it will require re-applying the resource pack.
 #Also, this setting will not apply if resourcepack.copy-shaders set to false.
 map-pixel-size: 126
 
 #Settings for shader to display the map on screen.
-#These values are baked into the shader, so changing them will require re-applying the resource pack.
-#Also, these settings will not apply if resourcepack.copy-shaders set to false.
+#Offset is baked into the shader, so changing it will require re-applying the resource pack.
+#Also, offset will not apply if resourcepack.copy-shaders set to false.
 map-display:
   offset:
     #Width offset in pixels
     x: 60
     #Height offset in pixels
     y: 60
-  #Scale of the map on screen. Only works well with even numbers
-  scale: 2
+  #Scale of the map on screen. Only works well with even numbers.
+  #Applied per-player at runtime (no resource pack rebuild needed).
+  scale:
+    #Default UI scale for new players ("auto" or an integer from 1 to 16)
+    default: auto
+    #Allowed UI scales players can choose via /minimap uiscale ("auto" is always allowed; values from 1 to 16)
+    allowed:
+      - 1
+      - 2
+      - 4
+      - 6
+      - 8
 
 #When rendering worlds with a ceiling(e.g. Nether), should it be skipped?
 #false - only display buildings above the ceiling (like vanilla maps do)
@@ -301,6 +311,12 @@ frames:
       - texture: default_square
         type: square
         rotate-with-player: false
+        #Controls where pixels are removed when a square frame (drawn for size 126) is shrunk to map-pixel-size.
+        # - false: cuts from the center of each edge (best for plain borders or corner/side-aligned text like inventory_square).
+        # - true: cuts from the quarter points between the corners and the center, keeping both corners and centered edge
+        #   details (e.g. N/S/E/W compass letters) intact.
+        #Only applies to square layers.
+        preserve-center: false
         #Offset from -127 to 127 pixels
         offset:
           x: 0
@@ -319,9 +335,10 @@ frames:
     use-permission: false
     square:
       layers:
-        - texture: default_square
+        - texture: compass_square
           type: square
           rotate-with-player: false
+          preserve-center: true
           offset:
             x: 0
             y: 0

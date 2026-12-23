@@ -13,9 +13,17 @@ public class ImageCanvasUtil {
     public static final int FL_ROTATE = 1;
     /** Matches {@code FL_INV_ROT} in {@code vertex_body.glsl}. */
     public static final int FL_INV_ROT = 2;
+    /** Matches {@code FL_KEEP_CENTER} in {@code vertex_body.glsl}. */
+    public static final int FL_KEEP_CENTER = 4;
 
     public static int frameFlags(boolean rotateWithPlayer, boolean inverseRotation) {
-        return (rotateWithPlayer ? FL_ROTATE : 0) | (inverseRotation ? FL_INV_ROT : 0);
+        return frameFlags(rotateWithPlayer, inverseRotation, false);
+    }
+
+    public static int frameFlags(boolean rotateWithPlayer, boolean inverseRotation, boolean preserveCenter) {
+        return (rotateWithPlayer ? FL_ROTATE : 0)
+                | (inverseRotation ? FL_INV_ROT : 0)
+                | (preserveCenter ? FL_KEEP_CENTER : 0);
     }
 
     /**
@@ -47,6 +55,13 @@ public class ImageCanvasUtil {
     public static boolean processSquareFramePng(BufferedImage originalImage, List<Integer> colors, File outFile,
                                                 int offsetX, int offsetY, boolean rotateWithPlayer,
                                                 boolean inverseRotation) throws IOException {
+        return processSquareFramePng(originalImage, colors, outFile, offsetX, offsetY, rotateWithPlayer,
+                inverseRotation, false);
+    }
+
+    public static boolean processSquareFramePng(BufferedImage originalImage, List<Integer> colors, File outFile,
+                                                int offsetX, int offsetY, boolean rotateWithPlayer,
+                                                boolean inverseRotation, boolean preserveCenter) throws IOException {
         int width = originalImage.getWidth();
         int height = originalImage.getHeight();
 
@@ -55,13 +70,14 @@ public class ImageCanvasUtil {
             return false;
         }
 
-        BufferedImage resultImage = packMarker(originalImage, colors, null, 2, frameFlags(rotateWithPlayer, inverseRotation));
+        BufferedImage resultImage = packMarker(originalImage, colors, null, 2,
+                frameFlags(rotateWithPlayer, inverseRotation, preserveCenter));
 
         int offsetXValue = Math.max(-127, Math.min(127, offsetX)) + 127;
         int offsetYValue = Math.max(-127, Math.min(127, offsetY)) + 127;
 
         resultImage.setRGB(0, 2, new Color(((float) offsetXValue) / 255.0f, ((float) offsetYValue) / 255.0f,
-                ((float) 127) / 255.0f, 1.0f / 100f).getRGB());
+                ((float) 126) / 255.0f, 1.0f / 100f).getRGB());
 
         ImageIO.write(resultImage, "png", outFile);
         return true;

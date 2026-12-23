@@ -132,8 +132,8 @@ public class FrameManager {
 
     private FrameLayer newLayer(FrameLayerDefinition definition, String id, String[] symbols, int zIndex) {
         return new FrameLayer(definition.texture(), id, definition.isRound(), definition.rotateWithPlayer(),
-                definition.inverseRotation(), definition.inset(), definition.offsetX(), definition.offsetY(),
-                symbols[0], symbols[1], zIndex);
+                definition.inverseRotation(), definition.preserveCenter(), definition.inset(), definition.offsetX(),
+                definition.offsetY(), symbols[0], symbols[1], zIndex);
     }
 
     /**
@@ -173,7 +173,7 @@ public class FrameManager {
                 } else {
                     packed = ImageCanvasUtil.processSquareFramePng(image, variants[i].colors(), context.imageFile(imageName),
                             definition.offsetX(), definition.offsetY(), definition.rotateWithPlayer(),
-                            definition.inverseRotation());
+                            definition.inverseRotation(), definition.preserveCenter());
                     if (!packed)
                         logger.severe("Frame texture \"" + definition.texture() + "\" has unsupported size (max 254x256, min height 5)!");
                 }

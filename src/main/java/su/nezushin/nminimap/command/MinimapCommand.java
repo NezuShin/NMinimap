@@ -190,6 +190,29 @@ public class MinimapCommand implements CommandExecutor, TabCompleter {
                     player.setFrame(matched.name());
                     Message.frame_set.replace("{frame}", matched.name()).send(p);
                     return;
+                } else if (args[0].equalsIgnoreCase("uiscale")) {
+                    if (args[1].equalsIgnoreCase("auto")) {
+                        player.setUiScale(0);
+                        Message.uiscale_set.replace("{scale}", "auto").send(p);
+                        return;
+                    }
+
+                    int uiScale;
+                    try {
+                        uiScale = Integer.parseInt(args[1]);
+                    } catch (NumberFormatException ex) {
+                        Message.incorrect_uiscale.replace("{scales}", Config.formatAllowedUiScales()).send(p);
+                        return;
+                    }
+
+                    if (uiScale < 1 || !Config.isUiScaleAllowed(uiScale)) {
+                        Message.incorrect_uiscale.replace("{scales}", Config.formatAllowedUiScales()).send(p);
+                        return;
+                    }
+
+                    player.setUiScale(uiScale);
+                    Message.uiscale_set.replace("{scale}", String.valueOf(uiScale)).send(p);
+                    return;
                 }
             }
             Message.help.send(p);
@@ -206,7 +229,7 @@ public class MinimapCommand implements CommandExecutor, TabCompleter {
             return List.of();
 
         if (args.length == 1) {
-            return Lists.newArrayList("scale", "style", "side", "radar", "frame", "enable", "disable", "admin")
+            return Lists.newArrayList("scale", "uiscale", "style", "side", "radar", "frame", "enable", "disable", "admin")
                     .stream().filter(i -> StringUtil.startsWithIgnoreCase(i, args[0])).toList();
         } else if (args.length == 2) {
             if (args[0].equalsIgnoreCase("scale"))
@@ -217,6 +240,14 @@ public class MinimapCommand implements CommandExecutor, TabCompleter {
                         .map(MapScale::label)
                         .filter(i -> StringUtil.startsWithIgnoreCase(i, args[1]))
                         .toList();
+            else if (args[0].equalsIgnoreCase("uiscale")) {
+                var suggestions = Lists.<String>newArrayList("auto");
+                for (var value : Config.mapDisplayScaleAllowed)
+                    suggestions.add(String.valueOf(value));
+                return suggestions.stream()
+                        .filter(i -> StringUtil.startsWithIgnoreCase(i, args[1]))
+                        .toList();
+            }
             else if (args[0].equalsIgnoreCase("style"))
                 return Lists.newArrayList("square", "round")
                         .stream().filter(i -> StringUtil.startsWithIgnoreCase(i, args[1])).toList();

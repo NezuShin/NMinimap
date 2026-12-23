@@ -17,5 +17,9 @@ public interface MapEncoder {
         return (byte) (isRight ? (isRound ? 29 : -127) : (isRound ? 67 : 17));
     }
 
-    List<MapPacketData> encode(MapCanvas canvas, boolean isRight, boolean isRound);
+    default List<MapPacketData> encode(MapCanvas canvas, boolean isRight, boolean isRound) {
+        return encode(canvas, isRight, isRound, 0);
+    }
+
+    List<MapPacketData> encode(MapCanvas canvas, boolean isRight, boolean isRound, int uiScale);
 }

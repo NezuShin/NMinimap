@@ -76,9 +76,11 @@ public class PacketEventsEntityHook implements EntityHook {
     }
 
     @Override
-    public void sendMarkerData(Player p, int id, Component markerData) {
+    public void sendMarkerData(Player p, int id, Component markerData, int uiScale) {
+        int clampedScale = Math.max(0, Math.min(16, uiScale));
         List<EntityData<?>> list = Lists.newArrayList(
                 new EntityData(25, EntityDataTypes.INT, 0x000000FF),
+                new EntityData(26, EntityDataTypes.BYTE, (byte) (255 - clampedScale)),
                 new EntityData(27, EntityDataTypes.BYTE, (byte) 0x00),
                 new EntityData(15, EntityDataTypes.BYTE, (byte) 3)
         );

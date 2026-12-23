@@ -62,15 +62,27 @@ else if (custom == 4) //Square border
 
     float crop = (b_meta.r - MAP_CONTENT_SIZE) / (2 + 7/128.0);
 
-    if (uvCoord.x < 0.5)
-        uv.x += uvCoord.x * box.z - crop;
-    else
-        uv.x += (uvCoord.x - 0.5) * box.z + box.z * 0.5 + crop;
+    if (b_meta.g > 0.5)
+    {
+        vec2 t = uvCoord * box.zw;
+        vec2 lo = box.zw * 0.25 + crop * 0.5;
+        vec2 hi = box.zw * 0.75 - crop * 0.5;
 
-    if (uvCoord.y < 0.5)
-        uv.y += uvCoord.y * box.w - crop;
+        uv.x += t.x + (t.x < lo.x ? -crop : (t.x >= hi.x ? crop : 0.0));
+        uv.y += t.y + (t.y < lo.y ? -crop : (t.y >= hi.y ? crop : 0.0));
+    }
     else
-        uv.y += (uvCoord.y - 0.5) * box.w + box.w * 0.5 + crop;
+    {
+        if (uvCoord.x < 0.5)
+            uv.x += uvCoord.x * box.z - crop;
+        else
+            uv.x += (uvCoord.x - 0.5) * box.z + box.z * 0.5 + crop;
+
+        if (uvCoord.y < 0.5)
+            uv.y += uvCoord.y * box.w - crop;
+        else
+            uv.y += (uvCoord.y - 0.5) * box.w + box.w * 0.5 + crop;
+    }
 
     if (uv != clamp(uv, box.xy, box.xy + box.zw))
         discard;

@@ -4,6 +4,7 @@
 #define PI 3.14159
 #define FL_ROTATE 1
 #define FL_INV_ROT 2
+#define FL_KEEP_CENTER 4
 
 // Screen layers: frames under the map (red < 128) below MAP_LAYER, frames over it above, markers just above the map
 #define MAP_LAYER 20.0
@@ -80,6 +81,7 @@ void stitch_vertex(inout StitchVertex v) {
     yaw = atan(local.z, local.x);
 #endif
     mat2 rotAngle = mat2(1, 0, 0, 1);
+    float autoScale = max(1.0, floor(min(stitch_screen_size.x / 320.0, stitch_screen_size.y / 240.0) * 0.5));
 
     if (id(mapUV + ivec2(0)) == 0xFF0000 && id(mapUV + ivec2(1, 0)) == 0x597D27 && id(mapUV + ivec2(2, 0)) == 0x3737DC) //Map
     {
@@ -125,10 +127,19 @@ void stitch_vertex(inout StitchVertex v) {
             box = vec4(mapUV, 0, 0); // where the map is in its texture, for stitch_final
         }
 
-        map *= MAP_SIZE;
+        vec4 scaleHeader = stitch_texel_fetch(mapUV + ivec2(5, 0));
+        int uiScale = 0;
+        if (scaleHeader.a >= 0.5)
+        {
+            ivec3 sc = ivec3(round(scaleHeader.rgb * 255.0));
+            uiScale = (sc.r * 3 + sc.g + sc.b) & 63;
+        }
+        vec2 mapSize = vec2(128.0 * ((uiScale > 0 && uiScale <= 16) ? float(uiScale) : autoScale));
+
+        map *= mapSize;
 
         if (isRight)
-            map = map + MAP_OFFSET * vec2(-1, 1) - vec2(MAP_SIZE.x - (63 - MAP_CROP_RADIUS) / 64.0 * MAP_SIZE.x, 0);
+            map = map + MAP_OFFSET * vec2(-1, 1) - vec2(mapSize.x - (63 - MAP_CROP_RADIUS) / 64.0 * mapSize.x, 0);
         else
             map = map + MAP_OFFSET;
 
@@ -161,11 +172,14 @@ void stitch_vertex(inout StitchVertex v) {
 
         float offset = isRound ? (1.0 + MAP_CROP_RADIUS) / 128.0 : 0.5;
 
+        int uiScale = 255 - int(round(tint.a * 255.0));
+        vec2 mapSize = vec2(128.0 * ((uiScale > 0 && uiScale <= 16) ? float(uiScale) : autoScale));
+
         vec2 map = rotAngle * (mat2_rotate_z(angle) * ((corner - 0.5) / 64 * scaleData) + pos - 0.5) + offset;
-        map *= MAP_SIZE;
+        map *= mapSize;
 
         if (isRight)
-            map = map + MAP_OFFSET * vec2(-1, 1) - vec2(MAP_SIZE.x - (63 - MAP_CROP_RADIUS) / 64.0 * MAP_SIZE.x, 0);
+            map = map + MAP_OFFSET * vec2(-1, 1) - vec2(mapSize.x - (63 - MAP_CROP_RADIUS) / 64.0 * mapSize.x, 0);
         else
             map = map + MAP_OFFSET;
 
@@ -198,15 +212,18 @@ void stitch_vertex(inout StitchVertex v) {
         vec2 size = scaleData.xy - vec2(2, 0);
 
         box = vec4(stp + vec2(1, 0), size);
-        b_meta = vec3(meta1.b, 0, 0);
+        b_meta = vec3(meta1.b, ((flags & FL_KEEP_CENTER) != 0) ? 1.0 : 0.0, 0);
         uvCoord = corner;
 
-        vec2 map = (mat2_rotate_z(angle) * (corner - 0.5) * (size / 128.0) + 0.5 + 1 / 256.0 + (meta1.rg - 127)/128.0) * MAP_SIZE;
+        int uiScale = 255 - int(round(tint.a * 255.0));
+        vec2 mapSize = vec2(128.0 * ((uiScale > 0 && uiScale <= 16) ? float(uiScale) : autoScale));
+
+        vec2 map = (mat2_rotate_z(angle) * (corner - 0.5) * (size / 128.0) + 0.5 + (meta1.rg - 127)/128.0) * mapSize;
 
         if (isRight)
-            map = map + MAP_OFFSET * vec2(-1, 1) - vec2(MAP_SIZE.x, 0) + vec2(-1 /256.0 + (127 - MAP_CONTENT_SIZE) / 256.0) * vec2(1,-1) * MAP_SIZE;
+            map = map + MAP_OFFSET * vec2(-1, 1) - vec2(mapSize.x, 0) + vec2((126 - MAP_CONTENT_SIZE) / 256.0) * vec2(1,-1) * mapSize;
         else
-            map = map + MAP_OFFSET + vec2(-(127 - MAP_CONTENT_SIZE) / 256.0) * MAP_SIZE;
+            map = map + MAP_OFFSET + vec2(-(126 - MAP_CONTENT_SIZE) / 256.0) * mapSize;
 
         place(v, map, isRight, MAP_LAYER + 40.0 * (tint.r - 0.5));
     }
@@ -248,12 +265,15 @@ void stitch_vertex(inout StitchVertex v) {
 
         box = vec4(stp + vec2(0, 1), scaleData - vec2(0, 2));
 
-        vec2 map = (corner * (1 + width / 4.0) - width / 8.0) * MAP_SIZE;
+        int uiScale = 255 - int(round(tint.a * 255.0));
+        vec2 mapSize = vec2(128.0 * ((uiScale > 0 && uiScale <= 16) ? float(uiScale) : autoScale));
+
+        vec2 map = (corner * (1 + width / 4.0) - width / 8.0) * mapSize;
 
         if (isRight)
-            map = map + MAP_OFFSET * vec2(-1, 1) - vec2(MAP_SIZE.x, 0) + vec2(-1 /256.0 + (127 - MAP_CONTENT_SIZE) / 256.0) * vec2(1,-1) * MAP_SIZE;
+            map = map + MAP_OFFSET * vec2(-1, 1) - vec2(mapSize.x, 0) + vec2((126 - MAP_CONTENT_SIZE) / 256.0) * vec2(1,-1) * mapSize;
         else
-            map = map + MAP_OFFSET + vec2(1 /256.0 - (127 - MAP_CONTENT_SIZE) / 256.0) * MAP_SIZE;
+            map = map + MAP_OFFSET + vec2(-(126 - MAP_CONTENT_SIZE) / 256.0) * mapSize;
 
         place(v, map, isRight, MAP_LAYER + 40.0 * (tint.r - 0.5));
     }

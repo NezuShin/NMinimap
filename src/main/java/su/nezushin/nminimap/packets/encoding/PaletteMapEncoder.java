@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * Fallback encoder that quantizes a {@link MapCanvas} into a single classic vanilla-palette map
- * (1 texel = 1 minimap pixel, up to {@code 127×127}), sending only the used top-left sub-rectangle.
+ * (1 texel = 1 minimap pixel, up to {@code 126×126}), sending only the used top-left sub-rectangle.
  */
 public final class PaletteMapEncoder implements MapEncoder {
 
@@ -17,10 +17,10 @@ public final class PaletteMapEncoder implements MapEncoder {
     }
 
     @Override
-    public List<MapPacketData> encode(MapCanvas canvas, boolean isRight, boolean isRound) {
+    public List<MapPacketData> encode(MapCanvas canvas, boolean isRight, boolean isRound, int uiScale) {
         int w = canvas.getWidth();
         int h = canvas.getHeight();
-        int texW = Math.max(5, w + 1);
+        int texW = Math.max(6, w + 1);
         int texH = h + 1;
         byte[] data = new byte[texW * texH];
 
@@ -29,6 +29,7 @@ public final class PaletteMapEncoder implements MapEncoder {
         data[2] = MAGIC_2;
         data[3] = MapEncoder.styleMetaByte(isRight, isRound);
         data[4] = 0; // Explicitly transparent so shader selects classic palette mode
+        data[5] = RgbMapEncoder.encode6(uiScale);
 
         int[] pixels = canvas.getRawPixels();
         for (int y = 0; y < h; y++) {

@@ -198,8 +198,12 @@ public class PacketManager {
      * @param markers
      */
     public void sendMarkerData(Player p, Component markers) {
-        entityHook.sendMarkerData(p, markerEntityId, markers);
-        entityHook.sendMarkerData(p, facingMarkerEntityId, markers);
+        sendMarkerData(p, markers, 0);
+    }
+
+    public void sendMarkerData(Player p, Component markers, int uiScale) {
+        entityHook.sendMarkerData(p, markerEntityId, markers, uiScale);
+        entityHook.sendMarkerData(p, facingMarkerEntityId, markers, uiScale);
     }
 
     /**

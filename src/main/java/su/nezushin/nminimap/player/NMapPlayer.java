@@ -60,6 +60,9 @@ public class NMapPlayer implements AnvilORMSerializable {
     @SqlColumn(type = SqlType.VARCHAR)
     private String frame;
 
+    @SqlColumn(type = SqlType.INT)
+    private int uiScale = 0;
+
 
     private final int[] lastSentMapHashes = new int[4];
     private int lastSentMarkersHash;
@@ -92,9 +95,10 @@ public class NMapPlayer implements AnvilORMSerializable {
             return;
 
         NMinimap.async(() -> {
+            var uiScale = this.uiScale;
             var canvas = prepareMap();
             var encoder = Config.rgbMode ? RgbMapEncoder.INSTANCE : PaletteMapEncoder.INSTANCE;
-            var packets = encoder.encode(canvas, isRight, isRound);
+            var packets = encoder.encode(canvas, isRight, isRound, uiScale);
             var packetManager = NMinimap.getInstance().getPacketManager();
             for (var packet : packets) {
                 int hash = Arrays.hashCode(packet.data()) * 31 + ((packet.width() << 16) | packet.height());
@@ -107,10 +111,10 @@ public class NMapPlayer implements AnvilORMSerializable {
 
 
             var markers = prepareMarkers();
-            var hashCode = markers.hashCode();
+            var hashCode = markers.hashCode() * 31 + uiScale;
             if (hashCode != lastSentMarkersHash) {
                 lastSentMarkersHash = hashCode;
-                packetManager.sendMarkerData(player, markers);
+                packetManager.sendMarkerData(player, markers, uiScale);
             }
 
         });
@@ -762,6 +766,21 @@ public class NMapPlayer implements AnvilORMSerializable {
 
     public void setFrame(String frame) {
         this.frame = frame;
+        saveAsync();
+    }
+
+    public int getUiScale() {
+        return uiScale;
+    }
+
+    public String getUiScaleLabel() {
+        return uiScale == 0 ? "auto" : String.valueOf(uiScale);
+    }
+
+    public void setUiScale(int uiScale) {
+        this.uiScale = Math.max(0, Math.min(16, uiScale));
+        Arrays.fill(lastSentMapHashes, 0);
+        lastSentMarkersHash = 0;
         saveAsync();
     }
 

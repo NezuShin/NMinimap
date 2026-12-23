@@ -31,6 +31,10 @@ public interface EntityHook {
 
     public void sendMapData(Player p, int mapId, int scale, int width, int height, byte[] mapData);
 
-    public void sendMarkerData(Player p, int id, Component markerData);
+    public default void sendMarkerData(Player p, int id, Component markerData) {
+        sendMarkerData(p, id, markerData, 0);
+    }
+
+    public void sendMarkerData(Player p, int id, Component markerData, int uiScale);
 
 }

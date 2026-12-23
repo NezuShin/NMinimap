@@ -90,7 +90,7 @@ public class ResourcepackManager {
 
         if (Config.resourcepackCopyFrames)
             for (var i : new String[]{"compass", "default_round", "default_square", "inventory_background",
-                    "inventory_round", "inventory_square", "map_round", "map_square"})
+                    "inventory_round", "inventory_square", "map_round", "map_square", "compass_square"})
                 Config.copyDefaults("defaults/frames/" + i + ".png", new File(framesDir, i + ".png"), false);
 
     }
@@ -131,8 +131,7 @@ public class ResourcepackManager {
         var config = Config.getResourceAsString("defaults/shaders/include/config.glsl")
                 .replace("{content}", String.valueOf(Config.mapPixelSize))
                 .replace("{offset-x}", String.valueOf(Config.mapDisplayOffsetX))
-                .replace("{offset-y}", String.valueOf(Config.mapDisplayOffsetY))
-                .replace("{scale}", String.valueOf(Config.mapDisplayScale));
+                .replace("{offset-y}", String.valueOf(Config.mapDisplayOffsetY));
 
         Files.write(config.getBytes(StandardCharsets.UTF_8), new File(nminimapShadersDir, "include/config.glsl"));
 

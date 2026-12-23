@@ -47,30 +47,30 @@ public final class RgbMapEncoder implements MapEncoder {
     }
 
     @Override
-    public List<MapPacketData> encode(MapCanvas canvas, boolean isRight, boolean isRound) {
+    public List<MapPacketData> encode(MapCanvas canvas, boolean isRight, boolean isRound, int uiScale) {
         int w = canvas.getWidth();
         int h = canvas.getHeight();
         int[] pixels = canvas.getRawPixels();
         byte styleMeta = MapEncoder.styleMetaByte(isRight, isRound);
 
         if (w <= 64 && h <= 63) {
-            return List.of(encodeRegion(0, 0, styleMeta, pixels, w, 0, 0, w, h));
+            return List.of(encodeRegion(0, 0, styleMeta, uiScale, pixels, w, 0, 0, w, h));
         }
 
         int splitX = (w + 1) / 2;
         int splitY = (h + 1) / 2;
         return List.of(
-                encodeRegion(0, 1, styleMeta, pixels, w, 0, 0, splitX, splitY),
-                encodeRegion(1, 2, styleMeta, pixels, w, splitX, 0, w - splitX, splitY),
-                encodeRegion(2, 3, styleMeta, pixels, w, 0, splitY, splitX, h - splitY),
-                encodeRegion(3, 4, styleMeta, pixels, w, splitX, splitY, w - splitX, h - splitY)
+                encodeRegion(0, 1, styleMeta, uiScale, pixels, w, 0, 0, splitX, splitY),
+                encodeRegion(1, 2, styleMeta, uiScale, pixels, w, splitX, 0, w - splitX, splitY),
+                encodeRegion(2, 3, styleMeta, uiScale, pixels, w, 0, splitY, splitX, h - splitY),
+                encodeRegion(3, 4, styleMeta, uiScale, pixels, w, splitX, splitY, w - splitX, h - splitY)
         );
     }
 
-    private static MapPacketData encodeRegion(int slot, int rgbMeta, byte styleMeta,
+    private static MapPacketData encodeRegion(int slot, int rgbMeta, byte styleMeta, int uiScale,
                                               int[] pixels, int canvasWidth,
                                               int x0, int y0, int rw, int rh) {
-        int texW = Math.max(5, rw * 2);
+        int texW = Math.max(6, rw * 2);
         int texH = (rh + 1) * 2;
         byte[] data = new byte[texW * texH];
 
@@ -79,6 +79,7 @@ public final class RgbMapEncoder implements MapEncoder {
         data[2] = MAGIC_2;
         data[3] = styleMeta;
         data[4] = ENCODE_TABLE[rgbMeta & 63];
+        data[5] = ENCODE_TABLE[uiScale & 63];
 
         for (int ly = 0; ly < rh; ly++) {
             int srcRow = (y0 + ly) * canvasWidth + x0;

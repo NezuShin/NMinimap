@@ -4,6 +4,7 @@ radar_enabled: <#08c0c2>Radar<#008f9a> Ενεργό
 radar_disabled: <#08c0c2>Radar<#008f9a> Ανενεργό
 radar_disabled_on_server: <red>Το radar είναι απενεργοποιημένο στον διακομιστή
 scale_set: <#08c0c2>Κλίμακα minimap:<#008f9a> {scale}
+uiscale_set: <#08c0c2>Κλίμακα UI minimap:<#008f9a> {scale}
 style_set: <#08c0c2>Στυλ minimap:<#008f9a> {style}
 side_set: <#08c0c2>Το Minimap τώρα στην <#008f9a>{side}<#08c0c2> πλευρά της οθόνης
 frame_set: <#08c0c2>Πλαίσιο minimap:<#008f9a> {frame}
@@ -16,6 +17,7 @@ help:
 - <reset><#08c0c2><click:suggest_command:'/mm radar enable'>/mm <#08c0c2>radar enable <#008f9a>ενεργοποίηση radar
 - <reset><#08c0c2><click:suggest_command:'/mm radar disable'>/mm <#08c0c2>radar disable <#008f9a>απενεργοποίηση radar
 - <reset><#08c0c2><click:suggest_command:'/mm scale '>/mm <#08c0c2>scale 0.5/1/2/4/8 <#008f9a>ορισμός κλίμακας minimap
+- <reset><#08c0c2><click:suggest_command:'/mm uiscale '>/mm <#08c0c2>uiscale auto/1/2/4/6/8 <#008f9a>ορισμός κλίμακας UI minimap
 - <reset><#08c0c2><click:suggest_command:'/mm style '>/mm <#08c0c2>style round/square
   <#008f9a>ορισμός κυκλικού ή τετράγωνου minimap
 - <reset><#08c0c2><click:suggest_command:'/mm side '>/mm <#08c0c2>side left/right
@@ -24,6 +26,7 @@ help:
   <#008f9a>ορισμός ή αφαίρεση πλαισίου minimap
 incorrect_scale: '<red>Λάθος κλίμακα!<#08c0c2> Υποστηριζόμενες κλίμακες: <#008f9a>0.5<#08c0c2>, <#008f9a>1<#08c0c2>,
   <#008f9a>2<#08c0c2>, <#008f9a>4<#08c0c2>, <#008f9a>8'
+incorrect_uiscale: '<red>Λάθος κλίμακα UI!<#08c0c2> Υποστηριζόμενες κλίμακες: <#008f9a>{scales}'
 incorrect_frame: '<red>Άγνωστο πλαίσιο!<#08c0c2> Χρησιμοποίησε tab-complete για να δεις τα διαθέσιμα πλαίσια'
 insufficient_permissions: <red>Δεν έχεις τα κατάλληλα δικαιώματα!
 you_cannot_use_this_scale: <red>Δεν μπορείς να χρησιμοποιήσεις αυτή την κλίμακα!

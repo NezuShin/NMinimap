@@ -6,7 +6,7 @@ import org.jetbrains.annotations.ApiStatus;
  * One frame overlay drawn on the minimap.
  * <p>
  * Layers are packed into the resourcepack on plugin load, so texture, type, offsets, inset,
- * rotate-with-player and inverse-rotation cannot change at runtime. Obtain a layer from
+ * rotate-with-player, inverse-rotation and preserve-center cannot change at runtime. Obtain a layer from
  * {@link FrameManager#getFrame(String)} or {@link FrameManager#getLayers(String)} and change
  * {@link #setZIndex(int)} / {@link #setRotation(int)} as you like.
  * <p>
@@ -21,6 +21,7 @@ public class FrameLayer {
     private final boolean round;
     private final boolean rotateWithPlayer;
     private final boolean inverseRotation;
+    private final boolean preserveCenter;
     private final int inset;
     private final int offsetX;
     private final int offsetY;
@@ -32,12 +33,14 @@ public class FrameLayer {
     private int rotation;
 
     FrameLayer(String texture, String id, boolean round, boolean rotateWithPlayer, boolean inverseRotation,
-               int inset, int offsetX, int offsetY, String symbolRight, String symbolLeft, int zIndex) {
+               boolean preserveCenter, int inset, int offsetX, int offsetY, String symbolRight, String symbolLeft,
+               int zIndex) {
         this.texture = texture;
         this.id = id;
         this.round = round;
         this.rotateWithPlayer = rotateWithPlayer;
         this.inverseRotation = inverseRotation;
+        this.preserveCenter = preserveCenter;
         this.inset = inset;
         this.offsetX = offsetX;
         this.offsetY = offsetY;
@@ -52,6 +55,7 @@ public class FrameLayer {
         this.round = other.round;
         this.rotateWithPlayer = other.rotateWithPlayer;
         this.inverseRotation = other.inverseRotation;
+        this.preserveCenter = other.preserveCenter;
         this.inset = other.inset;
         this.offsetX = other.offsetX;
         this.offsetY = other.offsetY;
@@ -93,6 +97,14 @@ public class FrameLayer {
      */
     public boolean isInverseRotation() {
         return inverseRotation;
+    }
+
+    /**
+     * When true on a square layer, resizing removes texels from the quarter points instead of the
+     * center, keeping centered edge details (like compass letters) intact.
+     */
+    public boolean isPreserveCenter() {
+        return preserveCenter;
     }
 
     public int getInset() {
@@ -152,6 +164,7 @@ public class FrameLayer {
                 ", round=" + round +
                 ", rotateWithPlayer=" + rotateWithPlayer +
                 ", inverseRotation=" + inverseRotation +
+                ", preserveCenter=" + preserveCenter +
                 ", inset=" + inset +
                 ", offsetX=" + offsetX +
                 ", offsetY=" + offsetY +

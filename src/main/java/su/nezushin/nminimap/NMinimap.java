@@ -193,6 +193,7 @@ public final class NMinimap extends JavaPlugin {
                 player.setRight(Config.defaultRightSide);
                 player.setRound(Config.defaultRound);
                 player.setScale(Config.defaultScale);
+                player.setUiScale(Config.mapDisplayScaleDefault);
                 player.setRadarEnabled(Config.defaultEnableMobRadar);
                 player.setFrame(Config.defaultFrame);
 

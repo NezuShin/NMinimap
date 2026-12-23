@@ -18,7 +18,7 @@ Serverside minimap based on core shaders
 - Scale of map from 0.5x (2x2 pixels = 1 block) to 8x (1 pixel = 8x8 blocks)
 - Map frames that can be switched in-game
 - Async work as much as possible
-- Map size up tp 126 x 126 pixels
+- Map size up to 126 x 126 pixels
 - Automatic resource pack build
 - Supported minecraft versions from 1.21.11 to 26.4
 - Configurable mob and player radar
@@ -70,6 +70,7 @@ or [Resource Pack Manager](https://www.spigotmc.org/resources/resource-pack-mana
 ### User commands
 
 - `/minimap scale 0.5/1/2/4/8` - set map scale. 0.5 - 2x2 pixels per block, 1 - one block per pixel, 2 - four blocks per pixel (2x2 zone), etc
+- `/minimap uiscale auto/1/2/4/6/8` - set minimap UI pixel scale on screen (`auto` adapts to screen resolution; allowed values are configured under `map-display.scale.allowed`)
 - `/minimap side left/right` - set side of the screen where map will be displayed
 - `/minimap style round/square` - set map round or square
 - `/minimap disable/enable` - disable or enable map
@@ -83,6 +84,7 @@ or [Resource Pack Manager](https://www.spigotmc.org/resources/resource-pack-mana
 - `nminimap_is_bedrock` - true or false
 - `nminimap_radar` - true or false
 - `nminimap_scale` - 0.5, 1, 2, 4, 8
+- `nminimap_uiscale` - current UI scale (`auto`, 1, 2, 4, 6, 8, ...)
 - `nminimap_side` - right or left
 - `nminimap_style` - round or square
 - `nminimap_frame` - current map frame name; none if not set.
@@ -147,12 +149,12 @@ frames:
 `texture` is the file name in `NMinimap/frames/` without `.png`. Omitted `z-index` values are 128, 129, …; use under 128 to draw behind the map.
 
 Layer types:
-- `type: square` — flat texture above or below the map. Max size is 254×256, min height is 5. `offset.x` / `offset.y` shift it on screen (−127 to 127).
+- `type: square` — flat texture above or below the map. Max size is 254×256, min height is 5. `offset.x` / `offset.y` shift it on screen (−127 to 127). Set `preserve-center: true` to crop from the quarter points instead of the center when downsizing to `map-pixel-size` (keeps centered edge details like N/S/E/W compass letters intact).
 - `type: round` — horizontal strip the shader wraps into a ring. Strips are sliced into 256px-wide rows; packed height must stay ≤ 256 (min width is 4). A 1px-tall strip can be very long; a thicker strip must be shorter. `inset` pulls the ring inward over the map.
 
 Both types also support `rotate-with-player`. `inverse-rotation` flips the yaw-follow direction and only applies when `rotate-with-player` is true. You can add or replace layers at render time using [`AsyncFrameRenderEvent`](#frames-1).
 
-Both types can automatically downscale to fit `map-pixel-size`. Draw frames for size 127:
+Both types can automatically downscale to fit `map-pixel-size`. Draw frames for size 126:
 
 ![Same frame at two map-pixel-size values](images/frame_resize_example.png)
 
