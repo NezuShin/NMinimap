@@ -1,7 +1,6 @@
 package su.nezushin.nminimap.command;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Sets;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -13,6 +12,7 @@ import org.bukkit.util.StringUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import su.nezushin.nminimap.NMinimap;
+import su.nezushin.nminimap.api.MapScale;
 import su.nezushin.nminimap.player.NMapPlayer;
 import su.nezushin.nminimap.util.DiskCapacityUtil;
 import su.nezushin.nminimap.util.RamCapacityUtil;
@@ -20,6 +20,7 @@ import su.nezushin.nminimap.util.config.Config;
 import su.nezushin.nminimap.util.config.Message;
 import su.nezushin.nminimap.util.config.Permission;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.logging.Level;
 
@@ -133,19 +134,19 @@ public class MinimapCommand implements CommandExecutor, TabCompleter {
             } else if (args.length == 2) {
                 if (args[0].equalsIgnoreCase("scale")) {
 
-                    var scale = 0;
-                    if (!Sets.newHashSet("1", "2", "4", "8").contains(args[1]) || (scale = Integer.parseInt(args[1])) > Config.maxScale) {
+                    var scale = MapScale.parse(args[1]);
+                    if (scale == null || scale.factor() > Config.maxScale) {
                         Message.incorrect_scale.send(p);
                         return;
                     }
 
-                    if (Config.scaleUsePermission && !p.hasPermission("nminimap.scale." + scale)) {
+                    if (Config.scaleUsePermission && !p.hasPermission(scale.permission())) {
                         Message.you_cannot_use_this_scale.send(p);
                         return;
                     }
 
                     player.setScale(scale);
-                    Message.scale_set.replace("{scale}", args[1]).send(p);
+                    Message.scale_set.replace("{scale}", scale.label()).send(p);
                     return;
                 } else if (args[0].equalsIgnoreCase("style")) {
                     player.setRound(args[1].equalsIgnoreCase("round"));
@@ -209,8 +210,13 @@ public class MinimapCommand implements CommandExecutor, TabCompleter {
                     .stream().filter(i -> StringUtil.startsWithIgnoreCase(i, args[0])).toList();
         } else if (args.length == 2) {
             if (args[0].equalsIgnoreCase("scale"))
-                return Lists.newArrayList("1", "2", "4", "8")
-                        .stream().filter(i -> StringUtil.startsWithIgnoreCase(i, args[1])).toList();
+                return Arrays.stream(MapScale.values())
+                        .filter(s -> s != MapScale.CLOSEST || Config.scaleTabCompleteHalf)
+                        .filter(s -> s.factor() <= Config.maxScale)
+                        .filter(s -> !Config.scaleUsePermission || sender.hasPermission(s.permission()))
+                        .map(MapScale::label)
+                        .filter(i -> StringUtil.startsWithIgnoreCase(i, args[1]))
+                        .toList();
             else if (args[0].equalsIgnoreCase("style"))
                 return Lists.newArrayList("square", "round")
                         .stream().filter(i -> StringUtil.startsWithIgnoreCase(i, args[1])).toList();

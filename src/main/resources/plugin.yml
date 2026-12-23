@@ -30,6 +30,8 @@ permissions:
     description: Access to /minimap player commands when command-permission.use is enabled; also required to keep the minimap on when command-permission.apply-to-minimap is enabled
   nminimap.hide-on-map:
     description: Hide this player from other players' minimaps when hide-permission is enabled
+  nminimap.scale.0_5:
+    description: Allow using /mm scale 0.5 when scale.use-permission is enabled
   nminimap.scale.1:
     description: Allow using /mm scale 1 when scale.use-permission is enabled
   nminimap.scale.2:

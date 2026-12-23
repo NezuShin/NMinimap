@@ -15,14 +15,14 @@ help:
 - <reset><#08c0c2><click:suggest_command:'/mm disable'>/mm <#08c0c2>disable <#008f9a>απενεργοποίηση του minimap
 - <reset><#08c0c2><click:suggest_command:'/mm radar enable'>/mm <#08c0c2>radar enable <#008f9a>ενεργοποίηση radar
 - <reset><#08c0c2><click:suggest_command:'/mm radar disable'>/mm <#08c0c2>radar disable <#008f9a>απενεργοποίηση radar
-- <reset><#08c0c2><click:suggest_command:'/mm scale '>/mm <#08c0c2>scale 1/2/4/8 <#008f9a>ορισμός κλίμακας minimap
+- <reset><#08c0c2><click:suggest_command:'/mm scale '>/mm <#08c0c2>scale 0.5/1/2/4/8 <#008f9a>ορισμός κλίμακας minimap
 - <reset><#08c0c2><click:suggest_command:'/mm style '>/mm <#08c0c2>style round/square
   <#008f9a>ορισμός κυκλικού ή τετράγωνου minimap
 - <reset><#08c0c2><click:suggest_command:'/mm side '>/mm <#08c0c2>side left/right
   <#008f9a>θέση του minimap στην οθόνη
 - <reset><#08c0c2><click:suggest_command:'/mm frame '>/mm <#08c0c2>frame <όνομα>/none
   <#008f9a>ορισμός ή αφαίρεση πλαισίου minimap
-incorrect_scale: '<red>Λάθος κλίμακα!<#08c0c2> Υποστηριζόμενες κλίμακες: <#008f9a>1<#08c0c2>,
+incorrect_scale: '<red>Λάθος κλίμακα!<#08c0c2> Υποστηριζόμενες κλίμακες: <#008f9a>0.5<#08c0c2>, <#008f9a>1<#08c0c2>,
   <#008f9a>2<#08c0c2>, <#008f9a>4<#08c0c2>, <#008f9a>8'
 incorrect_frame: '<red>Άγνωστο πλαίσιο!<#08c0c2> Χρησιμοποίησε tab-complete για να δεις τα διαθέσιμα πλαίσια'
 insufficient_permissions: <red>Δεν έχεις τα κατάλληλα δικαιώματα!

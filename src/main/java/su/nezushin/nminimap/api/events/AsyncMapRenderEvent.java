@@ -4,6 +4,7 @@ import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
 import org.jetbrains.annotations.NotNull;
 import su.nezushin.nminimap.api.MapCanvas;
+import su.nezushin.nminimap.api.MapScale;
 import su.nezushin.nminimap.player.NMapPlayer;
 
 public class AsyncMapRenderEvent extends Event {
@@ -13,9 +14,9 @@ public class AsyncMapRenderEvent extends Event {
     private final MapCanvas canvas;
     private final int centerWorldX;
     private final int centerWorldZ;
-    private final int scale;
+    private final MapScale scale;
 
-    public AsyncMapRenderEvent(NMapPlayer player, MapCanvas canvas, int centerWorldX, int centerWorldZ, int scale) {
+    public AsyncMapRenderEvent(NMapPlayer player, MapCanvas canvas, int centerWorldX, int centerWorldZ, MapScale scale) {
         super(true);
         this.player = player;
         this.canvas = canvas;
@@ -32,18 +33,20 @@ public class AsyncMapRenderEvent extends Event {
         return canvas;
     }
 
-    public int getScale() {
+    public MapScale getScale() {
         return scale;
     }
 
     /** Converts a world block X coordinate to the corresponding canvas X pixel (may be outside canvas bounds). */
     public int worldToCanvasX(int worldX) {
-        return Math.floorDiv(worldX - centerWorldX, scale) + canvas.getCenterX();
+        int cellPx = scale.pixelsPerCell();
+        return (canvas.getCenterX() - (cellPx - 1)) + Math.floorDiv(worldX - centerWorldX, scale.tileScale()) * cellPx;
     }
 
     /** Converts a world block Z coordinate to the corresponding canvas Y pixel (may be outside canvas bounds). */
     public int worldToCanvasY(int worldZ) {
-        return Math.floorDiv(worldZ - centerWorldZ, scale) + canvas.getCenterY();
+        int cellPx = scale.pixelsPerCell();
+        return (canvas.getCenterY() - (cellPx - 1)) + Math.floorDiv(worldZ - centerWorldZ, scale.tileScale()) * cellPx;
     }
 
     @Override

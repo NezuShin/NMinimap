@@ -15,7 +15,7 @@ Serverside minimap based on core shaders
 - Round and square minimap
 - Unlimited amount of custom markers
 - Side of the screen selection (left or right)
-- Scale of map from 1x (1 pixel = 1 block) to 8x (1 pixel = 8x8 blocks)
+- Scale of map from 0.5x (2x2 pixels = 1 block) to 8x (1 pixel = 8x8 blocks)
 - Map frames that can be switched in-game
 - Async work as much as possible
 - Map size up tp 126 x 126 pixels
@@ -56,7 +56,7 @@ or [Resource Pack Manager](https://www.spigotmc.org/resources/resource-pack-mana
 
 - `nminimap.admin` - access for `/minimap admin` command
 - `nminimap.command.minimap` - access for player `/minimap` commands (if enabled in config)
-- `nminimap.scale.1/2/4/8` - access for `/minimap scale` command (if enabled in config)
+- `nminimap.scale.0_5/1/2/4/8` - access for `/minimap scale` command (if enabled in config)
 - `nminimap.frame.<frame-name>` - access for `/minimap frame <frame-name>` when that frame has `use-permission` enabled
 - `nminimap.allow-radar` - access for `/minimap radar enable` command (if enabled in config)
 - `nminimap.bedrock-bypass` - allow Bedrock players to use the minimap despite Bedrock restrictions
@@ -69,7 +69,7 @@ or [Resource Pack Manager](https://www.spigotmc.org/resources/resource-pack-mana
 
 ### User commands
 
-- `/minimap scale 1/2/4/8` - set map scale. 1 - one block per pixel, 2 - four blocks per pixel (2x2 zone), etc
+- `/minimap scale 0.5/1/2/4/8` - set map scale. 0.5 - 2x2 pixels per block, 1 - one block per pixel, 2 - four blocks per pixel (2x2 zone), etc
 - `/minimap side left/right` - set side of the screen where map will be displayed
 - `/minimap style round/square` - set map round or square
 - `/minimap disable/enable` - disable or enable map
@@ -82,7 +82,7 @@ or [Resource Pack Manager](https://www.spigotmc.org/resources/resource-pack-mana
 - `nminimap_enabled` - true or false
 - `nminimap_is_bedrock` - true or false
 - `nminimap_radar` - true or false
-- `nminimap_scale` - 1, 2, 4, 8
+- `nminimap_scale` - 0.5, 1, 2, 4, 8
 - `nminimap_side` - right or left
 - `nminimap_style` - round or square
 - `nminimap_frame` - current map frame name; none if not set.
@@ -220,7 +220,7 @@ public void changeSettings(Player p) {
     var player = NMinimap.getInstance().getPlayersWithMap().stream().filter(i -> i.getPlayer().equals(p)).findFirst().orElse(null);
 
     player.setEnabled(true);
-    player.setScale(8);
+    player.setScale(MapScale.FARTHEST); // or 8 / 0.5
     player.getRight(true);
     player.setRound(true);
 }

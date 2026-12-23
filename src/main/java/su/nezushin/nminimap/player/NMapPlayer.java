@@ -13,6 +13,7 @@ import su.nezushin.anvil.orm.table.AnvilORMSerializable;
 import su.nezushin.anvil.orm.table.SqlColumn;
 import su.nezushin.nminimap.NMinimap;
 import su.nezushin.nminimap.api.MapCanvas;
+import su.nezushin.nminimap.api.MapScale;
 import su.nezushin.nminimap.api.events.AsyncFrameRenderEvent;
 import su.nezushin.nminimap.api.events.AsyncMapRenderEvent;
 import su.nezushin.nminimap.api.events.AsyncMarkerRenderEvent;
@@ -49,8 +50,10 @@ public class NMapPlayer implements AnvilORMSerializable {
     @SqlColumn(type = SqlType.VARCHAR)
     private String name;
 
-    @SqlColumn(type = SqlType.INT)
-    private int scale = 1;
+    @SqlColumn(type = SqlType.INT, name = "scale")
+    private int intScale = MapScale.CLOSE.dbValue();
+
+    private MapScale scale = MapScale.CLOSE;
     @SqlColumn(type = SqlType.BOOLEAN)
     private boolean enabled = false, isRight, isRound, radarEnabled = true;
 
@@ -146,8 +149,14 @@ public class NMapPlayer implements AnvilORMSerializable {
         var half = mapSize / 2;
 
         // Capture once — this.scale can change concurrently via setScale()
-        final int scale = normalizeScale(this.scale);
-        var chunkSize = 16 / scale;
+        final MapScale mapScale = getScale();
+        final int tileScale = mapScale.tileScale();
+        final int chunkSize = mapScale.chunkSize();
+        final int cellPx = mapScale.pixelsPerCell();
+        final int origin = half - (cellPx - 1);
+        final int minCell = Math.floorDiv(-origin, cellPx);
+        final int maxCell = Math.floorDiv((mapSize - 1) - origin, cellPx);
+        final int gridW = maxCell - minCell + 1;
         var canvas = new MapCanvas(mapSize, mapSize);
         var pixels = canvas.getRawPixels();
         var world = player.getWorld();
@@ -159,7 +168,7 @@ public class NMapPlayer implements AnvilORMSerializable {
         final boolean underground = !cavity.sky();
         final boolean useConnected = underground && Config.multiLayerConnectedCaves;
 
-        final int gridH = mapSize + 1; // row 0 corresponds to z = -1 (hillshade seed)
+        final int gridH = gridW + 1; // row 0 corresponds to gz = -1 (hillshade seed)
         ChunkTile[] cellTiles = null;
         byte[] cellIdxX = null;
         byte[] cellIdxZ = null;
@@ -167,7 +176,7 @@ public class NMapPlayer implements AnvilORMSerializable {
         int[] connectedLayers = null;
 
         if (useConnected) {
-            int cellCount = mapSize * gridH;
+            int cellCount = gridW * gridH;
             cellTiles = new ChunkTile[cellCount];
             cellIdxX = new byte[cellCount];
             cellIdxZ = new byte[cellCount];
@@ -175,18 +184,20 @@ public class NMapPlayer implements AnvilORMSerializable {
             int maxLayerCount = 1;
             long now = System.currentTimeMillis();
 
-            for (var x = 0; x < mapSize; x++) {
-                var wx = px + (x - half) * scale;
+            for (var gx = 0; gx < gridW; gx++) {
+                var bx = minCell + gx;
+                var wx = px + bx * tileScale;
                 var cx = Math.floorDiv(wx, 16);
-                var idxX = (byte) Math.floorDiv(Math.floorMod(wx, 16), scale);
+                var idxX = (byte) Math.floorDiv(Math.floorMod(wx, 16), tileScale);
                 int lastCz = Integer.MIN_VALUE;
                 boolean lastOutside = false;
                 ChunkTile lastTile = null;
 
                 for (var gy = 0; gy < gridH; gy++) {
-                    var wz = pz + ((gy - 1) - half) * scale;
+                    var bz = minCell + (gy - 1);
+                    var wz = pz + bz * tileScale;
                     var cz = Math.floorDiv(wz, 16);
-                    var idxZ = (byte) Math.floorDiv(Math.floorMod(wz, 16), scale);
+                    var idxZ = (byte) Math.floorDiv(Math.floorMod(wz, 16), tileScale);
 
                     boolean outsideLayer = layer != null && !NMinimap.getInstance().getWorldGuardManager()
                             .isInsideLayer(new Location(world, wx, layer.renderFromY(), wz), layer);
@@ -203,7 +214,7 @@ public class NMapPlayer implements AnvilORMSerializable {
                         lastTile = tile;
                     }
 
-                    int cell = x + gy * mapSize;
+                    int cell = gx + gy * gridW;
                     cellTiles[cell] = tile;
                     cellIdxX[cell] = idxX;
                     cellIdxZ[cell] = idxZ;
@@ -215,19 +226,21 @@ public class NMapPlayer implements AnvilORMSerializable {
 
             connectedLayers = computeConnectedLayers(
                     cellTiles, cellIdxX, cellIdxZ, cellOutside,
-                    mapSize, gridH, half, scale, chunkSize,
+                    gridW, gridH, -minCell, -minCell + 1, tileScale, chunkSize, cellPx,
                     playerY, cavity, maxLayerCount);
         }
 
-        for (var x = 0; x < mapSize; x++) {
+        for (var gx = 0; gx < gridW; gx++) {
+            int bx = minCell + gx;
             int northY = LayerData.NO_LAYER;
             // Row -1 is not drawn, it only seeds the hillshade of row 0
-            for (var z = -1; z < mapSize; z++) {
+            for (var gz = -1; gz < gridW; gz++) {
+                int bz = minCell + gz;
                 ChunkTile tile;
                 int indexXX;
                 int indexZZ;
                 boolean outsideLayer;
-                int cell = x + (z + 1) * mapSize;
+                int cell = gx + (gz + 1) * gridW;
 
                 if (useConnected) {
                     tile = cellTiles[cell];
@@ -235,8 +248,8 @@ public class NMapPlayer implements AnvilORMSerializable {
                     indexZZ = cellIdxZ[cell];
                     outsideLayer = cellOutside != null && cellOutside[cell];
                 } else {
-                    var wx = px + (x - half) * scale;
-                    var wz = pz + (z - half) * scale;
+                    var wx = px + bx * tileScale;
+                    var wz = pz + bz * tileScale;
 
                     var cx = Math.floorDiv(wx, 16);
                     var cz = Math.floorDiv(wz, 16);
@@ -253,8 +266,8 @@ public class NMapPlayer implements AnvilORMSerializable {
 
                     chunkManager.getLastChunkUse().put(chunk, System.currentTimeMillis());
 
-                    indexXX = Math.floorDiv(localX, scale);
-                    indexZZ = Math.floorDiv(localZ, scale);
+                    indexXX = Math.floorDiv(localX, tileScale);
+                    indexZZ = Math.floorDiv(localZ, tileScale);
                 }
 
                 int layerIndex = 0;
@@ -265,20 +278,20 @@ public class NMapPlayer implements AnvilORMSerializable {
                         if (layerIndex < 0) {
                             // Disconnected cave or solid rock: never reveal hidden upper caves; show only the darkened surface
                             layerIndex = 0;
-                            if (tile.topY(0, scale, indexXX, indexZZ, chunkSize) == LayerData.SKY) {
-                                int floorY = tile.floorY(0, scale, indexXX, indexZZ, chunkSize);
+                            if (tile.topY(0, tileScale, indexXX, indexZZ, chunkSize) == LayerData.SKY) {
+                                int floorY = tile.floorY(0, tileScale, indexXX, indexZZ, chunkSize);
                                 aboveDarken = aboveLayerDarken(Math.max(0, floorY - playerY));
                             } else {
                                 aboveDarken = Config.multiLayerDarkenMax;
                             }
                         }
                     } else {
-                        layerIndex = tile.containingIndex(scale, indexXX, indexZZ, chunkSize, playerY);
+                        layerIndex = tile.containingIndex(tileScale, indexXX, indexZZ, chunkSize, playerY);
                         if (layerIndex < 0) {
                             // Inside solid blocks: show the floor above, dimmed if it's hidden above the player's ceiling
-                            layerIndex = tile.aboveIndex(scale, indexXX, indexZZ, chunkSize, playerY);
+                            layerIndex = tile.aboveIndex(tileScale, indexXX, indexZZ, chunkSize, playerY);
                             if (layerIndex >= 0) {
-                                int floorY = tile.floorY(layerIndex, scale, indexXX, indexZZ, chunkSize);
+                                int floorY = tile.floorY(layerIndex, tileScale, indexXX, indexZZ, chunkSize);
                                 if (floorY > cavity.topY())
                                     aboveDarken = aboveLayerDarken(floorY - playerY);
                             } else {
@@ -288,21 +301,36 @@ public class NMapPlayer implements AnvilORMSerializable {
                     }
                 }
 
-                int drawY = tile.drawY(layerIndex, scale, indexXX, indexZZ, chunkSize);
-                if (z >= 0) {
-                    var color = tile.colorAt(layerIndex, scale, indexXX, indexZZ, chunkSize);
-                    color = ColorUtil.hillshadeRgb(color, drawY, northY, scale, (indexXX + indexZZ) & 1);
+                int drawY = tile.drawY(layerIndex, tileScale, indexXX, indexZZ, chunkSize);
+                if (gz >= 0) {
+                    var color = tile.colorAt(layerIndex, tileScale, indexXX, indexZZ, chunkSize);
+                    color = ColorUtil.hillshadeRgb(color, drawY, northY, tileScale, (indexXX + indexZZ) & 1);
                     if (aboveDarken > 0f)
                         color = ColorUtil.darkenRgb(color, aboveDarken);
                     if (outsideLayer)
                         color = ColorUtil.darkenRgb(color, layer.darken());
 
-                    pixels[x + (z * mapSize)] = color;
+                    if (cellPx == 1) {
+                        pixels[gx + (gz * mapSize)] = color;
+                    } else {
+                        int baseX = origin + bx * cellPx;
+                        int baseZ = origin + bz * cellPx;
+                        int x0 = Math.max(0, baseX);
+                        int z0 = Math.max(0, baseZ);
+                        int x1 = Math.min(mapSize, baseX + cellPx);
+                        int z1 = Math.min(mapSize, baseZ + cellPx);
+                        for (int py = z0; py < z1; py++) {
+                            int row = py * mapSize;
+                            for (int pxPos = x0; pxPos < x1; pxPos++) {
+                                pixels[row + pxPos] = color;
+                            }
+                        }
+                    }
                 }
                 northY = drawY;
             }
         }
-        var event = new AsyncMapRenderEvent(this, canvas, px, pz, scale);
+        var event = new AsyncMapRenderEvent(this, canvas, px, pz, mapScale);
         try {
             Bukkit.getPluginManager().callEvent(event);
         } finally {
@@ -328,8 +356,8 @@ public class NMapPlayer implements AnvilORMSerializable {
      * Returns per-cell layer index, or {@code -1} for cells not connected to the player's open space.
      */
     private static int[] computeConnectedLayers(ChunkTile[] cellTiles, byte[] cellIdxX, byte[] cellIdxZ,
-                                                boolean[] cellOutside, int gridW, int gridH, int half,
-                                                int scale, int chunkSize, int playerY, PlayerCavity cavity,
+                                                boolean[] cellOutside, int gridW, int gridH, int startX, int startGy,
+                                                int scale, int chunkSize, int cellPx, int playerY, PlayerCavity cavity,
                                                 int maxLayerCount) {
         int cellCount = gridW * gridH;
         int[] connectedLayer = new int[cellCount];
@@ -341,10 +369,10 @@ public class NMapPlayer implements AnvilORMSerializable {
 
         final int minOverlap = Config.multiLayerConnectedMinOverlap;
         final int maxYDiff = Config.multiLayerConnectedMaxYDiff;
-        final int maxDistance = Config.multiLayerConnectedMaxDistance;
+        final int maxDistance = Config.multiLayerConnectedMaxDistance > 0
+                ? Math.max(1, (Config.multiLayerConnectedMaxDistance + cellPx - 1) / cellPx)
+                : 0;
 
-        int startX = half;
-        int startGy = half + 1;
         int startCell = startX + startGy * gridW;
 
         // 1. Prefer an exact playerY match at the player's own cell
@@ -627,18 +655,34 @@ public class NMapPlayer implements AnvilORMSerializable {
         this.name = player.getName();
     }
 
-    public int getScale() {
-        return normalizeScale(scale);
+    @Override
+    public void onSerialize() {
+        this.intScale = (this.scale != null ? this.scale : MapScale.CLOSE).dbValue();
     }
 
-    public void setScale(int scale) {
-        this.scale = normalizeScale(scale);
+    @Override
+    public void onDeserialize() {
+        this.scale = MapScale.fromDbValue(this.intScale);
+    }
+
+    public MapScale getScale() {
+        var current = this.scale;
+        return current != null ? current : MapScale.CLOSE;
+    }
+
+    public void setScale(MapScale scale) {
+        var resolved = scale != null ? scale : MapScale.CLOSE;
+        this.scale = resolved;
+        this.intScale = resolved.dbValue();
         saveAsync();
     }
 
-    /** Supported zoom levels only (must divide 16). Invalid DB/config values fall back to 1. */
-    private static int normalizeScale(int scale) {
-        return scale == 2 || scale == 4 || scale == 8 ? scale : 1;
+    public void setScale(int scale) {
+        setScale(MapScale.fromFactorOrDefault(scale, MapScale.CLOSE));
+    }
+
+    public void setScale(double scale) {
+        setScale(MapScale.fromFactorOrDefault(scale, MapScale.CLOSE));
     }
 
     /**

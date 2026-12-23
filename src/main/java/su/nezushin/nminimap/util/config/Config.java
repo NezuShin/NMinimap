@@ -10,6 +10,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.EntityType;
 import org.bukkit.util.NumberConversions;
 import su.nezushin.nminimap.NMinimap;
+import su.nezushin.nminimap.api.MapScale;
 import su.nezushin.nminimap.chunks.colors.BlockColorProvider;
 import su.nezushin.nminimap.chunks.colors.CustomBlockColorProvider;
 import su.nezushin.nminimap.chunks.colors.VanillaBlockColorProvider;
@@ -29,17 +30,21 @@ public class Config {
 
     public static FileConfiguration config;
 
-    public static int mapId, maxRenderThreads = 30, maxScale = 8, mysqlPort, defaultScale, mapRenderInterval, mapPixelSize = 40, wgRegionUpdateInterval, mobRadarUpdateInterval,
+    public static int mapId, maxRenderThreads = 30, mysqlPort, mapRenderInterval, mapPixelSize = 40, wgRegionUpdateInterval, mobRadarUpdateInterval,
             mapDisplayOffsetX = 60, mapDisplayOffsetY = 60, mapDisplayScale = 6,
             multiLayerMaxLayers = 4, multiLayerMinAirGap = 1, multiLayerDarkenDistance = 32,
             multiLayerConnectedMinOverlap = 1, multiLayerConnectedMaxYDiff = 8, multiLayerConnectedMaxDistance = 0,
             biomeBlendRadius = 2;
 
+    public static double maxScale = 8.0;
+
+    public static MapScale defaultScale = MapScale.CLOSE;
+
     public static float multiLayerDarkenMin = 0.5f, multiLayerDarkenMax = 1.0f;
 
     public static boolean allowFileCache = true, useMysql = false, mysqlUseSSL = false,
             resourcepackCopyMarkers = true, resourcepackCopyFrames = true, resourcepackCopyShaders = true,
-            scaleUsePermission, defaultEnableAnyway, defaultRightSide, defaultRound, defaultEnableMobRadar, renderNewChunks, disableModMapActivated,
+            scaleUsePermission, scaleTabCompleteHalf = true, defaultEnableAnyway, defaultRightSide, defaultRound, defaultEnableMobRadar, renderNewChunks, disableModMapActivated,
             disableModMapAlways, enableModVoxelMap, enableModXaerosMap, enableModJourneyMap, skipCeiling, allowModRadar,
             packEnable1_21_11, packEnable26_1, packEnable26_2, packEnable26_3, packEnable26_4, packEnableStitch, packMcMetaChangeEnabled, checkForUpdates, cacheValidateWorlds, packUseFormats, cacheDeleteIfReadFailed, cacheReRenderWhenConfigChanged = true,
             useDisallowedWorldsRegex, anotherPlayerMarkerHideInvisibilityPotionEffect, anotherPlayerMarkerHidePermission, allowMobRadar, mobRadarUsePermission,
@@ -223,15 +228,14 @@ public class Config {
         resourcepackCopyShaders = config.getBoolean("resourcepack.copy-shaders", legacyCopyDefaults);
 
         scaleUsePermission = config.getBoolean("scale.use-permission", false);
-        maxScale = config.getInt("scale.max-scale", 8);
+        scaleTabCompleteHalf = config.getBoolean("scale.tab-complete-half-scale", true);
+        maxScale = config.getDouble("scale.max-scale", 8.0);
 
         langName = config.getString("language", "en_US");
 
         defaultEnableBrands = config.getStringList("default-settings.enable-if-brand-is");
         defaultEnableAnyway = config.getBoolean("default-settings.enable-anyway", false);
-        defaultScale = config.getInt("default-settings.scale", 1);
-        if (defaultScale != 1 && defaultScale != 2 && defaultScale != 4 && defaultScale != 8)
-            defaultScale = 1;
+        defaultScale = MapScale.fromFactorOrDefault(config.getDouble("default-settings.scale", 1.0), MapScale.CLOSE);
         defaultRightSide = config.getString("default-settings.side", "left").equalsIgnoreCase("right");
         defaultRound = config.getString("default-settings.style", "square").equalsIgnoreCase("round");
         defaultEnableMobRadar = config.getBoolean("default-settings.enable-mob-radar", true);

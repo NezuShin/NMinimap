@@ -79,7 +79,7 @@ public class NMinimapPAPIExpansion extends PlaceholderExpansion {
         } else if (params.equalsIgnoreCase("radar")) {
             return String.valueOf(nminimapPlayer.isRadarEnabled());
         } else if (params.equalsIgnoreCase("scale")) {
-            return String.valueOf(nminimapPlayer.getScale());
+            return nminimapPlayer.getScale().label();
         } else if (params.equalsIgnoreCase("side")) {
             return nminimapPlayer.isRight() ? "right" : "left";
         } else if (params.equalsIgnoreCase("style")) {

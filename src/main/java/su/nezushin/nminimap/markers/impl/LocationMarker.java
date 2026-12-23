@@ -19,9 +19,10 @@ public class LocationMarker extends NMapMarker {
     @Override
     public int[] getPositionOnMap(NMapPlayer player) {
         var ploc = player.getPlayer().getLocation();
+        var scale = player.getScale();
         return new int[]{
-                ((location.getBlockX() - ploc.getBlockX()) * 2) / player.getScale(),
-                ((location.getBlockZ() - ploc.getBlockZ()) * 2) / player.getScale(),
+                ((location.getBlockX() - ploc.getBlockX()) * 2 * scale.pixelsPerCell()) / scale.tileScale(),
+                ((location.getBlockZ() - ploc.getBlockZ()) * 2 * scale.pixelsPerCell()) / scale.tileScale(),
                 (int) (((Math.floorMod((int) location.getYaw() - 2, 360) / 360.0f) * 256.0) - 127)
         };
     }

@@ -452,7 +452,10 @@ resourcepack:
 scale:
   #Max scale that can be selected using /map scale command.
   max-scale: 8
-  #Check permission nminimap.scale.<scale> for /map scale <scale> command
+  #Show 0.5 scale in /mm scale tab-complete suggestions?
+  #Players can still use "/mm scale 0.5" directly unless blocked by permission.
+  tab-complete-half-scale: false
+  #Check permission nminimap.scale.<scale> (nminimap.scale.0_5 for 0.5) for /map scale <scale> command
   use-permission: false
 
 #Default settings for players who joined server for first time
@@ -461,7 +464,7 @@ default-settings:
   enable-if-brand-is: [vanilla, optifine]
   #Enable without any conditions
   enable-anyway: false
-  #Acceptable values: 1, 2, 4, 8
+  #Acceptable values: 0.5, 1, 2, 4, 8
   scale: 1
   #left or right
   side: left
