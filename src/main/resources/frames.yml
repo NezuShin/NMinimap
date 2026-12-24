@@ -1,0 +1,80 @@
+# ============================================================================
+# NMinimap Frames Configuration
+# ============================================================================
+# Place texture PNGs in NMinimap/frames/ and reference them in the layer lists below.
+# Round textures (long strips) are sliced into 256px rows automatically.
+# Each frame has independent "square" and "round" layer lists; a layer's "type" may differ
+# from the map style (e.g., a square overlay on a round map).
+#
+# Common layer options:
+#   texture            - PNG file name in NMinimap/frames/ without ".png" (required)
+#   type               - "square" or "round" (defaults to the list it is placed in)
+#   z-index            - 0..127 draws behind the map, 128..255 in front (default: 128, 129, ...)
+#   rotate-with-player - rotate the layer with player yaw (default: false)
+#   inverse-rotation   - flip rotation direction when rotate-with-player is true (default: false)
+# Square-only options:
+#   preserve-center    - when shrinking from 126px to display.pixel-size: false crops the center of
+#                        each edge; true crops the quarter points to keep corners & center intact
+#   offset             - { x: -127..127, y: -127..127 }
+# Round-only options:
+#   inset              - pixels to pull the ring inward over the map (0..255)
+# ============================================================================
+
+frames:
+  default:
+    # Require nminimap.frame.<frame-name> to select this frame
+    require-permission: false
+    square:
+      - texture: default_square
+        type: square
+        rotate-with-player: false
+        preserve-center: false
+        offset:
+          x: 0
+          y: 0
+    round:
+      - texture: default_round
+        type: round
+        rotate-with-player: false
+        inverse-rotation: true
+        inset: 0
+
+  compass:
+    require-permission: false
+    square:
+      - texture: compass_square
+        type: square
+        rotate-with-player: false
+        preserve-center: true
+        offset:
+          x: 0
+          y: 0
+    round:
+      - texture: default_round
+        type: round
+      - texture: compass
+        type: round
+        rotate-with-player: true
+        inset: 2
+
+  inventory:
+    require-permission: false
+    square:
+      - texture: inventory_square
+    round:
+      - texture: inventory_background
+        type: square
+        z-index: 1
+      - texture: inventory_round
+        inset: 0
+
+  map:
+    require-permission: false
+    square:
+      - texture: map_square
+        type: square
+        z-index: 1
+    round:
+      - texture: map_round
+        type: round
+        z-index: 1

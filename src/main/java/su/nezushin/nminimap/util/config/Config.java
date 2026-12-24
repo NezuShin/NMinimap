@@ -28,7 +28,20 @@ import java.util.regex.Pattern;
 
 public class Config {
 
+    private static final List<String> CONFIG_IGNORED_SECTIONS = List.of(
+            "worlds.overrides",
+            "worlds.underground-layers.layers"
+    );
+
+    private static final List<String> MARKERS_IGNORED_SECTIONS = List.of(
+            "static",
+            "icons",
+            "mob-radar.mob-markers"
+    );
+
     public static FileConfiguration config;
+    public static FileConfiguration markersConfig;
+    public static FileConfiguration framesConfig;
 
     public static int mapId, maxRenderThreads = 30, mysqlPort, mapRenderInterval, mapPixelSize = 40, wgRegionUpdateInterval, mobRadarUpdateInterval,
             mapDisplayOffsetX = 60, mapDisplayOffsetY = 60, mapDisplayScaleDefault = 0,
@@ -44,9 +57,9 @@ public class Config {
 
     public static float multiLayerDarkenMin = 0.5f, multiLayerDarkenMax = 1.0f;
 
-    public static boolean allowFileCache = true, useMysql = false, mysqlUseSSL = false,
+    public static boolean allowFileCache = true, useMysql = false, mysqlUseSSL = true,
             resourcepackCopyMarkers = true, resourcepackCopyFrames = true, resourcepackCopyShaders = true,
-            scaleUsePermission, scaleTabCompleteHalf = true, defaultEnableAnyway, defaultRightSide, defaultRound, defaultEnableMobRadar, renderNewChunks, disableModMapActivated,
+            scaleUsePermission, scaleTabCompleteHalf = false, defaultEnableAnyway, defaultRightSide, defaultRound, defaultEnableMobRadar, renderNewChunks, disableModMapActivated,
             disableModMapAlways, enableModVoxelMap, enableModXaerosMap, enableModJourneyMap, skipCeiling, allowModRadar,
             packEnable1_21_11, packEnable26_1, packEnable26_2, packEnable26_3, packEnable26_4, packEnableStitch, packMcMetaChangeEnabled, checkForUpdates, cacheValidateWorlds, packUseFormats, cacheDeleteIfReadFailed, cacheReRenderWhenConfigChanged = true,
             useDisallowedWorldsRegex, anotherPlayerMarkerHideInvisibilityPotionEffect, anotherPlayerMarkerHidePermission, allowMobRadar, mobRadarUsePermission,
@@ -57,8 +70,8 @@ public class Config {
 
     public static WaterRenderingSettings waterRendering = WaterRenderingSettings.DEFAULT_VANILLA;
 
-    public static long availableDiskSpaceThreshold = 14L * 1024L * 1024L * 1024L,
-            availableRamThreshold = 10L * 1024L * 1024L * 1024L,
+    public static long availableDiskSpaceThreshold = 10L * 1024L * 1024L * 1024L,
+            availableRamThreshold = 1L * 1024L * 1024L * 1024L,
             cacheLoadDelay = 20;
 
     public static List<String> resourcepackCopyDestinations = new ArrayList<>(), resourcepackZipDestinations = new ArrayList<>(), defaultEnableBrands = new ArrayList<>();
@@ -95,222 +108,282 @@ public class Config {
 
     public static void init() {
         var plugin = NMinimap.getInstance();
-        var configFile = new File(plugin.getDataFolder() + File.separator + "config.yml");
+        var dataFolder = plugin.getDataFolder();
+        var configFile = new File(dataFolder, "config.yml");
+        var markersFile = new File(dataFolder, "markers.yml");
+        var framesFile = new File(dataFolder, "frames.yml");
+
+        boolean migratedFromV1 = false;
+
         if (!configFile.exists()) {
-            plugin.getConfig().options().copyDefaults(true);
-            plugin.saveDefaultConfig();
-
-
+            copyDefaults("config.yml", configFile, false);
             config = YamlConfiguration.loadConfiguration(configFile);
 
             if (!ChunkLoadingUtil.isPaper()) {
-                config.set("max-render-threads", 1);
-                config.set("scale.max-scale", 2);
+                config.set("performance.max-render-threads", 1);
+                config.set("display.scale.max", 2);
                 try {
                     config.save(configFile);
+                    ConfigUpdater.update(plugin, "config.yml", configFile, config, CONFIG_IGNORED_SECTIONS);
+                    config = YamlConfiguration.loadConfiguration(configFile);
                 } catch (IOException ex) {
                     throw new RuntimeException(ex);
                 }
             }
         } else {
             config = YamlConfiguration.loadConfiguration(configFile);
-            migrateLegacyCopyDefaults();
-            migrateLegacyMapDisplayScale();
 
-            if (config.getBoolean("config.allow-config-updates", true))
+            if (ConfigMigrator.isLegacyV1(config)) {
+                migratedFromV1 = true;
                 try {
-                    ConfigUpdater.update(NMinimap.getInstance(), "config.yml", configFile, config,
-                            "static-markers",
-                            "underground-layers",
-                            "per-world-settings",
-                            "markers.sizes",
-                            "markers.mob-radar.mob-markers",
-                            "frames"
-                    );
+                    var backup = ConfigMigrator.backupLegacyConfig(configFile);
+                    plugin.getLogger().info("Detected legacy v1 config.yml. Backed up to " + backup.getName()
+                            + " and migrating to v2 layout (config.yml, markers.yml, frames.yml)...");
 
+                    var migrated = ConfigMigrator.migrateV1(config);
+
+                    migrated.config().save(configFile);
+                    ConfigUpdater.update(plugin, "config.yml", configFile, migrated.config(), CONFIG_IGNORED_SECTIONS);
+                    config = YamlConfiguration.loadConfiguration(configFile);
+
+                    if (!markersFile.exists()) {
+                        if (migrated.markers().getKeys(false).isEmpty()) {
+                            copyDefaults("markers.yml", markersFile, false);
+                        } else {
+                            migrated.markers().save(markersFile);
+                            ConfigUpdater.update(plugin, "markers.yml", markersFile, migrated.markers(), MARKERS_IGNORED_SECTIONS);
+                        }
+                    } else {
+                        plugin.getLogger().warning("markers.yml already exists; skipping markers migration from legacy config.yml.");
+                    }
+
+                    if (!framesFile.exists()) {
+                        if (migrated.frames().getKeys(false).isEmpty()) {
+                            copyDefaults("frames.yml", framesFile, false);
+                        } else {
+                            migrated.frames().save(framesFile);
+                            ConfigUpdater.update(plugin, "frames.yml", framesFile, migrated.frames(), "frames");
+                        }
+                    } else {
+                        plugin.getLogger().warning("frames.yml already exists; skipping frames migration from legacy config.yml.");
+                    }
+
+                    plugin.getLogger().info("Config migration to v2 completed.");
+                } catch (IOException ex) {
+                    throw new RuntimeException("Failed to migrate legacy config.yml to v2", ex);
+                }
+            } else if (config.getBoolean("general.allow-config-updates", true)) {
+                try {
+                    ConfigUpdater.update(plugin, "config.yml", configFile, config, CONFIG_IGNORED_SECTIONS);
                     config = YamlConfiguration.loadConfiguration(configFile);
                 } catch (IOException ex) {
                     throw new RuntimeException(ex);
                 }
+            }
         }
 
-        maxRenderThreads = config.getInt("max-render-threads", 30);
+        boolean allowConfigUpdates = config.getBoolean("general.allow-config-updates", true);
 
-        commandPermissionUse = config.getBoolean("command-permission.use", false);
-        commandPermissionApplyToMinimap = config.getBoolean("command-permission.apply-to-minimap", false);
+        if (!markersFile.exists()) {
+            copyDefaults("markers.yml", markersFile, false);
+            markersConfig = YamlConfiguration.loadConfiguration(markersFile);
+        } else {
+            markersConfig = YamlConfiguration.loadConfiguration(markersFile);
+            if (!migratedFromV1 && allowConfigUpdates) {
+                try {
+                    ConfigUpdater.update(plugin, "markers.yml", markersFile, markersConfig, MARKERS_IGNORED_SECTIONS);
+                    markersConfig = YamlConfiguration.loadConfiguration(markersFile);
+                } catch (IOException ex) {
+                    throw new RuntimeException(ex);
+                }
+            }
+        }
 
-        allowFileCache = config.getBoolean("cache.allow-file-cache", true);
-        renderNewChunks = config.getBoolean("cache.render-new-chunks", false);
+        if (!framesFile.exists()) {
+            copyDefaults("frames.yml", framesFile, false);
+        }
+        framesConfig = YamlConfiguration.loadConfiguration(framesFile);
 
-        cacheValidateWorlds = config.getBoolean("cache.validate-worlds", false);
-        cacheDeleteIfReadFailed = config.getBoolean("cache.delete-if-read-failed", true);
-        cacheReRenderWhenConfigChanged = config.getBoolean("cache.re-render-when-config-changed", true);
+        // General
+        langName = config.getString("general.language", "en_US");
+        checkForUpdates = config.getBoolean("general.check-for-updates", true);
+        commandPermissionUse = config.getBoolean("general.commands.require-permission", false);
+        commandPermissionApplyToMinimap = config.getBoolean("general.commands.disable-minimap-without-permission", false);
 
-        cacheLoadDelay = config.getInt("cache.load-delay", 0);
+        // Display & HUD
+        mapPixelSize = Math.max(Math.min(config.getInt("display.pixel-size", 126), 126), 10);
+        mapDisplayOffsetX = config.getInt("display.offset.x", 60);
+        mapDisplayOffsetY = config.getInt("display.offset.y", 60);
+        maxScale = config.getDouble("display.scale.max", 8.0);
+        scaleTabCompleteHalf = config.getBoolean("display.scale.tab-complete-half", false);
+        scaleUsePermission = config.getBoolean("display.scale.require-permission", false);
+        mapDisplayScaleAllowed = loadAllowedUiScales(config);
 
-        availableDiskSpaceThreshold = parseSize(config.getString("cache.available-disk-space-threshold", "1G"));
-        availableRamThreshold = parseSize(config.getString("cache.available-ram-threshold", "10G"));
+        // Player defaults
+        defaultEnableAnyway = config.getBoolean("player-defaults.auto-enable.always", false);
+        defaultEnableBrands = config.getStringList("player-defaults.auto-enable.brands");
+        defaultRightSide = config.getString("player-defaults.side", "left").equalsIgnoreCase("right");
+        defaultRound = config.getString("player-defaults.style", "square").equalsIgnoreCase("round");
+        defaultFrame = config.getString("player-defaults.frame", "default");
+        if (defaultFrame != null && (defaultFrame.isBlank() || defaultFrame.equalsIgnoreCase("none")))
+            defaultFrame = null;
+        defaultScale = MapScale.fromFactorOrDefault(config.getDouble("player-defaults.scale", 1.0), MapScale.CLOSE);
+        mapDisplayScaleDefault = loadDefaultUiScale(config);
+        defaultEnableMobRadar = config.getBoolean("player-defaults.mob-radar", true);
 
-        mapId = config.getInt("map-id", 0);
-        rgbMode = config.getBoolean("rgb-mode", true);
+        // Rendering
+        mapId = config.getInt("rendering.map-id", 2000000000);
+        rgbMode = config.getBoolean("rendering.rgb-mode", true);
         blockColorProvider = loadCustomColorProvider();
+        skipCeiling = config.getBoolean("rendering.skip-ceiling", true);
+        biomeBlendRadius = Math.max(0, Math.min(7, config.getInt("rendering.biome-blend-radius", 2)));
+        waterRendering = loadWaterRendering(config, "rendering.water", WaterRenderingSettings.DEFAULT_VANILLA);
 
-        mapRenderInterval = config.getInt("player-render-interval", 1);
-
-        wgRegionUpdateInterval = config.getInt("worldguard-region-update-interval", 10);
-
-        skipCeiling = config.getBoolean("skip-ceiling", true);
-
-        biomeBlendRadius = Math.max(0, Math.min(7, config.getInt("biome-blend-radius", 2)));
-
-        waterRendering = loadWaterRendering(config, "water-rendering", WaterRenderingSettings.DEFAULT_VANILLA);
-
-        multiLayerMaxLayers = Math.max(1, config.getInt("multi-layer-render.max-layers", 4));
-        multiLayerMinAirGap = Math.max(1, config.getInt("multi-layer-render.min-air-gap", 1));
-        double legacyDarken = config.getDouble("multi-layer-render.darken", -1);
-        double defaultDarkenMin = legacyDarken >= 0 ? legacyDarken : 0.5;
-        double defaultDarkenMax = legacyDarken >= 0 ? legacyDarken : 1.0;
-        multiLayerDarkenMin = (float) Math.min(1.0, Math.max(0.0, config.getDouble("multi-layer-render.darken-min", defaultDarkenMin)));
-        multiLayerDarkenMax = (float) Math.min(1.0, Math.max(0.0, config.getDouble("multi-layer-render.darken-max", defaultDarkenMax)));
-        multiLayerDarkenDistance = Math.max(0, config.getInt("multi-layer-render.darken-distance", 32));
-        multiLayerConnectedCaves = config.getBoolean("multi-layer-render.connected-caves.enable", false);
-        multiLayerConnectedMinOverlap = Math.max(1, config.getInt("multi-layer-render.connected-caves.min-overlap", 1));
-        multiLayerConnectedMaxYDiff = Math.max(0, config.getInt("multi-layer-render.connected-caves.max-y-difference", 8));
-        multiLayerConnectedMaxDistance = Math.max(0, config.getInt("multi-layer-render.connected-caves.max-distance", 0));
-        multiLayerSkipBlocks = loadMaterialsSoft(config.getStringList("multi-layer-render.layer-skip-blocks"));
+        multiLayerMaxLayers = Math.max(1, config.getInt("rendering.multi-layer.max-layers", 4));
+        multiLayerMinAirGap = Math.max(1, config.getInt("rendering.multi-layer.min-air-gap", 1));
+        multiLayerDarkenMin = (float) Math.min(1.0, Math.max(0.0, config.getDouble("rendering.multi-layer.darken.min", 0.5)));
+        multiLayerDarkenMax = (float) Math.min(1.0, Math.max(0.0, config.getDouble("rendering.multi-layer.darken.max", 1.0)));
+        multiLayerDarkenDistance = Math.max(0, config.getInt("rendering.multi-layer.darken.distance", 32));
+        multiLayerConnectedCaves = config.getBoolean("rendering.multi-layer.connected-caves.enabled", false);
+        multiLayerConnectedMinOverlap = Math.max(1, config.getInt("rendering.multi-layer.connected-caves.min-overlap", 1));
+        multiLayerConnectedMaxYDiff = Math.max(0, config.getInt("rendering.multi-layer.connected-caves.max-y-difference", 8));
+        multiLayerConnectedMaxDistance = Math.max(0, config.getInt("rendering.multi-layer.connected-caves.max-distance", 0));
+        multiLayerSkipBlocks = loadMaterialsSoft(config.getStringList("rendering.multi-layer.skip-blocks"));
         RenderUtil.reloadPassable(multiLayerSkipBlocks);
 
-        useMysql = config.getBoolean("database.mysql.use", false);
+        // Worlds & regions
+        var worldBlacklistRegexString = config.getString("worlds.disabled.regex", "");
+        useDisallowedWorldsRegex = worldBlacklistRegexString != null && !worldBlacklistRegexString.isEmpty();
+        if (useDisallowedWorldsRegex) {
+            disallowedWorldsRegex = Pattern.compile(worldBlacklistRegexString);
+        } else {
+            disallowedWorldsRegex = null;
+        }
+        disallowedWorlds = new HashSet<>(config.getStringList("worlds.disabled.names"));
+        perWorldSettings = loadPerWorldSettings(config);
+        PerWorldSettingsUtil.clearCache();
+        wgRegionUpdateInterval = config.getInt("worlds.underground-layers.update-interval", 10);
+        undergroundLayers = loadUndergroundLayers(config);
 
-        mysqlUseSSL = config.getBoolean("database.mysql.ssl", false);
-        mysqlHost = config.getString("database.mysql.host");
-        mysqlPort = config.getInt("database.mysql.port");
-        mysqlUser = config.getString("database.mysql.username");
-        mysqlPassword = config.getString("database.mysql.password");
-        mysqlDatabase = config.getString("database.mysql.database");
-        mysqlPlayersTableName = config.getString("database.mysql.table-names.players", "nminimap_players");
+        // Resource pack
+        resourcepackCopyMarkers = config.getBoolean("resourcepack.copy-defaults.markers", true);
+        resourcepackCopyFrames = config.getBoolean("resourcepack.copy-defaults.frames", true);
+        resourcepackCopyShaders = config.getBoolean("resourcepack.copy-defaults.shaders", true);
+        packEnableStitch = config.getBoolean("resourcepack.enable-stitch", true);
+        resourcepackCopyDestinations = config.getStringList("resourcepack.output.copy-to");
+        resourcepackZipDestinations = config.getStringList("resourcepack.output.zip-to");
+        packMcMetaChangeEnabled = config.getBoolean("resourcepack.pack-mcmeta.enabled", true);
+        packDescription = config.getString("resourcepack.pack-mcmeta.description", "NMinimap pack");
+        packUseFormats = config.getBoolean("resourcepack.pack-mcmeta.include-legacy-formats", false);
+        packEnable1_21_11 = config.getBoolean("resourcepack.pack-mcmeta.overlays.v1-21-11", true);
+        packEnable26_1 = config.getBoolean("resourcepack.pack-mcmeta.overlays.v26-1", true);
+        packEnable26_2 = config.getBoolean("resourcepack.pack-mcmeta.overlays.v26-2", true);
+        packEnable26_3 = config.getBoolean("resourcepack.pack-mcmeta.overlays.v26-3", true);
+        packEnable26_4 = config.getBoolean("resourcepack.pack-mcmeta.overlays.v26-4", true);
 
-        playerMarker = config.getString("markers.player-marker", "");
+        // Client minimap mods compatibility
+        loadModsCompatibilityMode(config.getString("mods-compatibility.mode", "always-disable"));
+        allowModRadar = config.getBoolean("mods-compatibility.allow-radar", false);
+        enableModVoxelMap = config.getBoolean("mods-compatibility.mods.voxel-map", true);
+        enableModXaerosMap = config.getBoolean("mods-compatibility.mods.xaeros-minimap", true);
+        enableModJourneyMap = config.getBoolean("mods-compatibility.mods.journey-map", true);
 
-        anotherPlayerMarker = config.getString("markers.another-players-marker", "");
-        anotherPlayerMarkerHideGameModes = loadEnumSet(GameMode.class, config.getStringList("markers.another-players-settings.hide-in-game-modes"), "GameMode");
-        anotherPlayerMarkerHideInvisibilityPotionEffect = config.getBoolean("markers.another-players-settings.hide-with-invisibility", true);
-        anotherPlayerMarkerHidePermission = config.getBoolean("markers.another-players-settings.hide-permission", false);
-        anotherPlayerMarkerHideRadiusXZ = config.getDouble("markers.another-players-settings.hide-outside-radius.xz", 0);
-        anotherPlayerMarkerHideRadiusY = config.getDouble("markers.another-players-settings.hide-outside-radius.y", 0);
+        // Performance & caching
+        maxRenderThreads = config.getInt("performance.max-render-threads", 30);
+        mapRenderInterval = config.getInt("performance.player-render-interval", 1);
+        availableRamThreshold = parseSize(config.getString("performance.min-free-ram", "1G"));
+        availableDiskSpaceThreshold = parseSize(config.getString("performance.min-free-disk", "10G"));
+        allowFileCache = config.getBoolean("performance.cache.enabled", true);
+        renderNewChunks = config.getBoolean("performance.cache.render-new-chunks", false);
+        cacheLoadDelay = config.getInt("performance.cache.load-delay", 20);
+        cacheValidateWorlds = config.getBoolean("performance.cache.validate-worlds", false);
+        cacheDeleteIfReadFailed = config.getBoolean("performance.cache.delete-corrupted", true);
+        cacheReRenderWhenConfigChanged = config.getBoolean("performance.cache.re-render-on-config-change", true);
 
-        allowMobRadar = config.getBoolean("markers.mob-radar.enable");
-        mobRadarUsePermission = config.getBoolean("markers.mob-radar.use-permission", false);
-        mobRadarHideRadiusXZ = config.getDouble("markers.mob-radar.hide-outside-radius.xz", 100);
-        mobRadarHideRadiusY = config.getDouble("markers.mob-radar.hide-outside-radius.y", 20);
-        mobRadarAllowedEntities = loadEnumSet(EntityType.class, config.getStringList("markers.mob-radar.allowed-mobs"), "EntityType");
-        mobRadarDisallowedEntities = loadEnumSet(EntityType.class, config.getStringList("markers.mob-radar.disallowed-mobs"), "EntityType");
-        mobRadarUpdateInterval = config.getInt("markers.mob-radar.update-interval", 10);
+        // Database
+        var dbType = config.getString("database.type", "sqlite");
+        if (dbType != null && dbType.trim().equalsIgnoreCase("mysql")) {
+            useMysql = true;
+        } else {
+            if (dbType != null && !dbType.trim().equalsIgnoreCase("sqlite")) {
+                plugin.getLogger().warning("Unknown database.type '" + dbType + "', falling back to sqlite");
+            }
+            useMysql = false;
+        }
+        mysqlHost = config.getString("database.mysql.host", "127.0.0.1");
+        mysqlPort = config.getInt("database.mysql.port", 3306);
+        mysqlDatabase = config.getString("database.mysql.database", "storage");
+        mysqlUser = config.getString("database.mysql.username", "root");
+        mysqlPassword = config.getString("database.mysql.password", "root");
+        mysqlUseSSL = config.getBoolean("database.mysql.ssl", true);
+        mysqlPlayersTableName = config.getString("database.mysql.tables.players", "nminimap_players");
 
-        mobRadarDefaultMarker = loadMobRadarMarkerSettings(config, "markers.mob-radar.default-marker", "red_marker", true);
+        // Markers (markers.yml)
+        playerMarker = markersConfig.getString("player.icon", "");
+
+        anotherPlayerMarker = markersConfig.getString("other-players.icon", "");
+        anotherPlayerMarkerHideGameModes = loadEnumSet(GameMode.class, markersConfig.getStringList("other-players.hide-in-game-modes"), "GameMode");
+        anotherPlayerMarkerHideInvisibilityPotionEffect = markersConfig.getBoolean("other-players.hide-when-invisible", true);
+        anotherPlayerMarkerHidePermission = markersConfig.getBoolean("other-players.hide-with-permission", false);
+        anotherPlayerMarkerHideRadiusXZ = markersConfig.getDouble("other-players.max-distance.xz", 0);
+        anotherPlayerMarkerHideRadiusY = markersConfig.getDouble("other-players.max-distance.y", 0);
+
+        allowMobRadar = markersConfig.getBoolean("mob-radar.enabled", true);
+        mobRadarUsePermission = markersConfig.getBoolean("mob-radar.require-permission", false);
+        mobRadarUpdateInterval = markersConfig.getInt("mob-radar.update-interval", 10);
+        mobRadarHideRadiusXZ = markersConfig.getDouble("mob-radar.max-distance.xz", 200);
+        mobRadarHideRadiusY = markersConfig.getDouble("mob-radar.max-distance.y", 30);
+        mobRadarAllowedEntities = loadEnumSet(EntityType.class, markersConfig.getStringList("mob-radar.allowed-mobs"), "EntityType");
+        mobRadarDisallowedEntities = loadEnumSet(EntityType.class, markersConfig.getStringList("mob-radar.disallowed-mobs"), "EntityType");
+
+        mobRadarDefaultMarker = loadMobRadarMarkerSettings(markersConfig, "mob-radar.default-marker", "red_marker", true);
         mobRadarEntityIcons.clear();
         {
-            var cs = config.getConfigurationSection("markers.mob-radar.mob-markers");
+            var cs = markersConfig.getConfigurationSection("mob-radar.mob-markers");
             if (cs != null)
                 for (var entityType : cs.getKeys(false)) {
                     try {
                         mobRadarEntityIcons.put(EntityType.valueOf(entityType.toUpperCase(Locale.ROOT)),
-                                loadMobRadarMarkerSettings(config, "markers.mob-radar.mob-markers." + entityType, mobRadarDefaultMarker.icon(), mobRadarDefaultMarker.allowRotation()));
+                                loadMobRadarMarkerSettings(markersConfig, "mob-radar.mob-markers." + entityType, mobRadarDefaultMarker.icon(), mobRadarDefaultMarker.allowRotation()));
                     } catch (IllegalArgumentException ex) {
-                        NMinimap.getInstance().getLogger().severe("Unknown EntityType \"" + entityType + "\" in markers.mob-radar.mob-markers!");
+                        plugin.getLogger().severe("Unknown EntityType \"" + entityType + "\" in markers.yml (mob-radar.mob-markers)!");
                     }
                 }
         }
 
+        staticMarkers = loadLocationMarkers(markersConfig);
 
-        resourcepackCopyDestinations = config.getStringList("resourcepack.copy-destinations");
-        resourcepackZipDestinations = config.getStringList("resourcepack.zip-destinations");
-        var legacyCopyDefaults = config.getBoolean("resourcepack.copy-defaults", true);
-        resourcepackCopyMarkers = config.getBoolean("resourcepack.copy-markers", legacyCopyDefaults);
-        resourcepackCopyFrames = config.getBoolean("resourcepack.copy-frames", legacyCopyDefaults);
-        resourcepackCopyShaders = config.getBoolean("resourcepack.copy-shaders", legacyCopyDefaults);
+        // Frames (frames.yml)
+        frames = loadFrames(framesConfig);
 
-        scaleUsePermission = config.getBoolean("scale.use-permission", false);
-        scaleTabCompleteHalf = config.getBoolean("scale.tab-complete-half-scale", true);
-        maxScale = config.getDouble("scale.max-scale", 8.0);
-
-        langName = config.getString("language", "en_US");
-
-        defaultEnableBrands = config.getStringList("default-settings.enable-if-brand-is");
-        defaultEnableAnyway = config.getBoolean("default-settings.enable-anyway", false);
-        defaultScale = MapScale.fromFactorOrDefault(config.getDouble("default-settings.scale", 1.0), MapScale.CLOSE);
-        defaultRightSide = config.getString("default-settings.side", "left").equalsIgnoreCase("right");
-        defaultRound = config.getString("default-settings.style", "square").equalsIgnoreCase("round");
-        defaultEnableMobRadar = config.getBoolean("default-settings.enable-mob-radar", true);
-
-        defaultFrame = config.getString("default-settings.frame", "default");
-        if (defaultFrame != null && (defaultFrame.isBlank() || defaultFrame.equalsIgnoreCase("none")))
-            defaultFrame = null;
-
-        var modsCompatibilityMode = config.getInt("mods-compatibility.mode", 2);
-
-        if (modsCompatibilityMode == 1) {
-            disableModMapAlways = true;
-            disableModMapActivated = false;
-        } else if (modsCompatibilityMode == 2) {
-            disableModMapAlways = false;
-            disableModMapActivated = true;
-        } else {
-            disableModMapAlways = false;
-            disableModMapActivated = false;
-        }
-
-        enableModVoxelMap = config.getBoolean("mods-compatibility.enable-voxel-map", true);
-        enableModXaerosMap = config.getBoolean("mods-compatibility.enable-xaeros-map", true);
-        enableModJourneyMap = config.getBoolean("mods-compatibility.enable-journey-map", true);
-
-        allowModRadar = config.getBoolean("mods-compatibility.allow-radar", false);
-
-        packDescription = config.getString("resourcepack.pack-mcmeta.description", "NMinimap pack");
-        packEnable1_21_11 = config.getBoolean("resourcepack.pack-mcmeta.overlays.enable-1-21-11", true);
-        packEnable26_1 = config.getBoolean("resourcepack.pack-mcmeta.overlays.enable-26-1", true);
-        packEnable26_2 = config.getBoolean("resourcepack.pack-mcmeta.overlays.enable-26-2", true);
-        packEnable26_3 = config.getBoolean("resourcepack.pack-mcmeta.overlays.enable-26-3", true);
-        packEnable26_4 = config.getBoolean("resourcepack.pack-mcmeta.overlays.enable-26-4", true);
-
-        packEnableStitch = config.getBoolean("resourcepack.enable-stitch", true);
-
-
-        packMcMetaChangeEnabled = config.getBoolean("resourcepack.pack-mcmeta.enable");
-        packUseFormats = config.getBoolean("resourcepack.pack-mcmeta.use-formats", false);
-
-        mapPixelSize = Math.max(Math.min(config.getInt("map-pixel-size", 126), 126), 10);
-
-        mapDisplayOffsetX = config.getInt("map-display.offset.x", 60);
-        mapDisplayOffsetY = config.getInt("map-display.offset.y", 60);
-        mapDisplayScaleAllowed = loadAllowedUiScales(config);
-        mapDisplayScaleDefault = loadDefaultUiScale(config);
-
-        var worldBlacklistRegexString = config.getString("disallowed-worlds.regex", "");
-
-        useDisallowedWorldsRegex = !worldBlacklistRegexString.isEmpty();
-        if (useDisallowedWorldsRegex) {
-            disallowedWorldsRegex = Pattern.compile(worldBlacklistRegexString);
-        }
-
-        disallowedWorlds = new HashSet<>(config.getStringList("disallowed-worlds.blacklist"));
-
-        frames = loadFrames(config);
-
-        undergroundLayers = loadUndergroundLayers(config);
-
-        staticMarkers = loadLocationMarkers(config);
-
-        perWorldSettings = loadPerWorldSettings(config);
-        PerWorldSettingsUtil.clearCache();
-
-        checkForUpdates = config.getBoolean("updates.check-for-updates", true);
-
-        cacheFolder = new File(plugin.getDataFolder(), "cache");
-
+        cacheFolder = new File(dataFolder, "cache");
         cacheFolder.mkdirs();
 
         Message.load();
+    }
+
+    private static void loadModsCompatibilityMode(String rawMode) {
+        var mode = rawMode == null ? "always-disable" : rawMode.trim().toLowerCase(Locale.ROOT);
+        switch (mode) {
+            case "always-disable", "always", "1" -> {
+                disableModMapAlways = true;
+                disableModMapActivated = false;
+            }
+            case "disable-when-active", "when-active", "2" -> {
+                disableModMapAlways = false;
+                disableModMapActivated = true;
+            }
+            case "allow", "none", "3" -> {
+                disableModMapAlways = false;
+                disableModMapActivated = false;
+            }
+            default -> {
+                NMinimap.getInstance().getLogger().warning("Invalid mods-compatibility.mode '" + rawMode
+                        + "', expected always-disable, disable-when-active, or allow. Falling back to disable-when-active.");
+                disableModMapAlways = false;
+                disableModMapActivated = true;
+            }
+        }
     }
 
     public static int getRequiredMapCount() {
@@ -347,37 +420,11 @@ public class Config {
         }
     }
 
-    private static void migrateLegacyCopyDefaults() {
-        if (!config.contains("resourcepack.copy-defaults"))
-            return;
-
-        boolean legacy = config.getBoolean("resourcepack.copy-defaults");
-        for (var key : new String[]{"resourcepack.copy-markers", "resourcepack.copy-shaders"}) {
-            if (!config.contains(key))
-                config.set(key, legacy);
-        }
-    }
-
-    private static void migrateLegacyMapDisplayScale() {
-        if (!config.contains("map-display.scale") || config.isConfigurationSection("map-display.scale"))
-            return;
-
-        var legacy = config.getString("map-display.scale");
-        config.set("map-display.scale", null);
-        if (legacy != null && !legacy.isBlank()) {
-            try {
-                config.set("map-display.scale.default", Integer.parseInt(legacy.trim()));
-            } catch (NumberFormatException ex) {
-                config.set("map-display.scale.default", legacy.trim());
-            }
-        }
-    }
-
     private static List<Integer> loadAllowedUiScales(FileConfiguration config) {
-        if (!config.contains("map-display.scale.allowed"))
+        if (!config.contains("display.ui-scale.allowed"))
             return List.of(1, 2, 4, 6, 8);
 
-        var raw = config.getList("map-display.scale.allowed");
+        var raw = config.getList("display.ui-scale.allowed");
         if (raw == null)
             return List.of(1, 2, 4, 6, 8);
 
@@ -394,17 +441,17 @@ public class Config {
                 if (value >= 1 && value <= 16) {
                     result.add(value);
                 } else {
-                    logger.warning("Ignoring out-of-range value '" + str + "' in map-display.scale.allowed (must be 1..16)");
+                    logger.warning("Ignoring out-of-range value '" + str + "' in display.ui-scale.allowed (must be 1..16)");
                 }
             } catch (NumberFormatException ex) {
-                logger.warning("Ignoring invalid value '" + str + "' in map-display.scale.allowed (must be an integer 1..16)");
+                logger.warning("Ignoring invalid value '" + str + "' in display.ui-scale.allowed (must be an integer 1..16)");
             }
         }
         return List.copyOf(result);
     }
 
     private static int loadDefaultUiScale(FileConfiguration config) {
-        var raw = config.getString("map-display.scale.default", "auto");
+        var raw = config.getString("player-defaults.ui-scale", "auto");
         if (raw == null || raw.isBlank() || raw.trim().equalsIgnoreCase("auto"))
             return 0;
 
@@ -413,14 +460,14 @@ public class Config {
             int value = Integer.parseInt(raw.trim());
             if (value >= 1 && value <= 16) {
                 if (!mapDisplayScaleAllowed.isEmpty() && !mapDisplayScaleAllowed.contains(value)) {
-                    logger.warning("map-display.scale.default (" + value + ") is not in map-display.scale.allowed");
+                    logger.warning("player-defaults.ui-scale (" + value + ") is not in display.ui-scale.allowed");
                 }
                 return value;
             }
         } catch (NumberFormatException ignored) {
         }
 
-        logger.warning("Invalid map-display.scale.default '" + raw + "', falling back to auto");
+        logger.warning("Invalid player-defaults.ui-scale '" + raw + "', falling back to auto");
         return 0;
     }
 
@@ -458,14 +505,16 @@ public class Config {
     }
 
     public static int[] getMarkerSize(String marker) {
-        var width = config.getInt("markers.sizes." + marker + ".width", -999);
-        var height = config.getInt("markers.sizes." + marker + ".height", -999);
+        if (markersConfig == null)
+            return null;
+        var width = markersConfig.getInt("icons." + marker + ".width", -999);
+        var height = markersConfig.getInt("icons." + marker + ".height", -999);
 
         return (height == -999 || width == -999) ? null : new int[]{width, height};
     }
 
     public static boolean getMarkerKeepUpright(String marker) {
-        return config.getBoolean("markers.sizes." + marker + ".keep-upright", false);
+        return markersConfig != null && markersConfig.getBoolean("icons." + marker + ".keep-upright", false);
     }
 
     public static List<File> getResourcepackCopyDestinationFiles() {
@@ -522,7 +571,7 @@ public class Config {
         Set<E> set = EnumSet.noneOf(enumClass);
         for (String value : values) {
             try {
-                set.add(Enum.valueOf(enumClass, value.toUpperCase()));
+                set.add(Enum.valueOf(enumClass, value.toUpperCase(Locale.ROOT)));
             } catch (IllegalArgumentException ex) {
                 NMinimap.getInstance().getLogger().severe("Unknown " + typeName + " \"" + value + "\" in config!");
             }
@@ -535,7 +584,7 @@ public class Config {
         Set<Material> set = EnumSet.noneOf(Material.class);
         for (String value : values) {
             try {
-                set.add(Material.valueOf(value.toUpperCase()));
+                set.add(Material.valueOf(value.toUpperCase(Locale.ROOT)));
             } catch (IllegalArgumentException ignored) {
             }
         }
@@ -552,53 +601,64 @@ public class Config {
         return new MobRadarMarkerSettings(config.getString(path, defaultIcon), defaultAllowRotation);
     }
 
-    private static List<StaticMarker> loadLocationMarkers(FileConfiguration config) {
-        var cs = config.getConfigurationSection("static-markers");
+    private static List<StaticMarker> loadLocationMarkers(FileConfiguration markersConfig) {
+        var cs = markersConfig.getConfigurationSection("static");
         if (cs == null)
             return Lists.newArrayList();
 
         List<StaticMarker> list = new ArrayList<>();
 
         for (var i : cs.getKeys(false)) {
+            var path = "static." + i;
+            var worldName = markersConfig.getString(path + ".world", "world");
             list.add(new StaticMarker(
                     new LocationMarker(
-                            config.getString("static-markers." + i + ".icon"),
+                            markersConfig.getString(path + ".icon"),
                             new Location(
-                                    Bukkit.getWorld(config.getString("static-markers." + i + ".world", "world")),
-                                    config.getInt("static-markers." + i + ".x", 0),
-                                    config.getInt("static-markers." + i + ".y", 0),
-                                    config.getInt("static-markers." + i + ".z", 0),
-                                    (float) config.getDouble("static-markers." + i + ".yaw", 0),
-                                    (float) config.getDouble("static-markers." + i + ".pitch", 0)
+                                    Bukkit.getWorld(worldName),
+                                    markersConfig.getInt(path + ".x", 0),
+                                    markersConfig.getInt(path + ".y", 0),
+                                    markersConfig.getInt(path + ".z", 0),
+                                    (float) markersConfig.getDouble(path + ".yaw", 0),
+                                    (float) markersConfig.getDouble(path + ".pitch", 0)
                             )),
                     i,
-                    config.getString("static-markers." + i + ".world", "world")));
+                    worldName));
         }
 
         return list;
     }
 
-    private static Map<String, FrameDefinition> loadFrames(FileConfiguration config) {
-        var cs = config.getConfigurationSection("frames");
+    private static Map<String, FrameDefinition> loadFrames(FileConfiguration framesConfig) {
+        var cs = framesConfig.getConfigurationSection("frames");
         Map<String, FrameDefinition> result = new LinkedHashMap<>();
         if (cs == null)
             return result;
 
         for (var name : cs.getKeys(false)) {
             var path = "frames." + name;
+            boolean requirePermission = framesConfig.contains(path + ".require-permission")
+                    ? framesConfig.getBoolean(path + ".require-permission", false)
+                    : framesConfig.getBoolean(path + ".use-permission", false);
             result.put(name, new FrameDefinition(
                     name,
-                    config.getBoolean(path + ".use-permission", false),
-                    loadFrameLayers(config, path + ".square.layers", name, false),
-                    loadFrameLayers(config, path + ".round.layers", name, true)
+                    requirePermission,
+                    loadFrameLayers(framesConfig, path, "square", name, false),
+                    loadFrameLayers(framesConfig, path, "round", name, true)
             ));
         }
         return result;
     }
 
-    private static List<FrameLayerDefinition> loadFrameLayers(FileConfiguration config, String path, String frameName, boolean defaultRound) {
+    private static List<FrameLayerDefinition> loadFrameLayers(FileConfiguration framesConfig, String framePath,
+                                                              String styleKey, String frameName, boolean defaultRound) {
+        var directPath = framePath + "." + styleKey;
+        var rawLayers = framesConfig.isList(directPath)
+                ? framesConfig.getMapList(directPath)
+                : framesConfig.getMapList(directPath + ".layers");
+
         List<FrameLayerDefinition> layers = new ArrayList<>();
-        for (var raw : config.getMapList(path)) {
+        for (var raw : rawLayers) {
             var textureObj = raw.get("texture");
             if (textureObj == null || textureObj.toString().isBlank()) {
                 NMinimap.getInstance().getLogger().severe("Frame \"" + frameName + "\" has a layer without a texture!");
@@ -672,32 +732,33 @@ public class Config {
     }
 
     private static List<UndergroundLayer> loadUndergroundLayers(FileConfiguration config) {
-        var cs = config.getConfigurationSection("underground-layers");
+        var cs = config.getConfigurationSection("worlds.underground-layers.layers");
         if (cs == null)
             return Lists.newArrayList();
 
         List<UndergroundLayer> list = new ArrayList<>();
         for (var key : cs.getKeys(false)) {
-            List<String> regions = config.getStringList("underground-layers." + key + ".wg-regions");
+            var path = "worlds.underground-layers.layers." + key;
+            List<String> regions = config.getStringList(path + ".wg-regions");
             list.add(new UndergroundLayer(
                     key,
                     regions,
-                    config.getInt("underground-layers." + key + ".render-from-y", 64),
-                    config.getInt("underground-layers." + key + ".priority", 0),
-                    (float) config.getDouble("underground-layers." + key + ".darken", 0.5)
+                    config.getInt(path + ".render-from-y", 64),
+                    config.getInt(path + ".priority", 0),
+                    (float) config.getDouble(path + ".darken", 0.5)
             ));
         }
         return list;
     }
 
     private static List<PerWorldSettings> loadPerWorldSettings(FileConfiguration config) {
-        var cs = config.getConfigurationSection("per-world-settings");
+        var cs = config.getConfigurationSection("worlds.overrides");
         if (cs == null)
             return Lists.newArrayList();
 
         List<PerWorldSettings> list = new ArrayList<>();
         for (var key : cs.getKeys(false)) {
-            var path = "per-world-settings." + key;
+            var path = "worlds.overrides." + key;
             var regexString = config.getString(path + ".regex", "");
             Pattern regex = null;
             if (regexString != null && !regexString.isEmpty()) {
@@ -710,8 +771,13 @@ public class Config {
             }
 
             WaterRenderingSettings worldWater = null;
-            if (config.isConfigurationSection(path + ".water-rendering")) {
-                worldWater = loadWaterRendering(config, path + ".water-rendering", waterRendering);
+            if (config.isConfigurationSection(path + ".water")) {
+                worldWater = loadWaterRendering(config, path + ".water", waterRendering);
+            }
+
+            Boolean cacheEnabled = null;
+            if (config.contains(path + ".cache-enabled")) {
+                cacheEnabled = config.getBoolean(path + ".cache-enabled", true);
             }
 
             list.add(new PerWorldSettings(
@@ -719,7 +785,7 @@ public class Config {
                     config.contains(path + ".max-y") ? config.getInt(path + ".max-y") : null,
                     config.contains(path + ".min-y") ? config.getInt(path + ".min-y") : null,
                     config.contains(path + ".skip-ceiling") ? config.getBoolean(path + ".skip-ceiling") : null,
-                    config.contains(path + ".allow-file-cache") ? config.getBoolean(path + ".allow-file-cache", true) : null,
+                    cacheEnabled,
                     ceilingBlocks,
                     new HashSet<>(config.getStringList(path + ".worlds")),
                     regex,
@@ -737,7 +803,7 @@ public class Config {
             try {
                 mode = WaterRenderingSettings.Mode.valueOf(modeRaw.trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException ex) {
-                NMinimap.getInstance().getLogger().warning("Invalid water-rendering mode '" + modeRaw + "' at " + path
+                NMinimap.getInstance().getLogger().warning("Invalid water rendering mode '" + modeRaw + "' at " + path
                         + ", using " + mode.name().toLowerCase(Locale.ROOT));
             }
         }
@@ -753,7 +819,7 @@ public class Config {
     }
 
     private static long parseSize(String raw) {
-        var str = raw.toLowerCase();
+        var str = raw.toLowerCase(Locale.ROOT);
         return Long.parseLong(str.replaceAll("\\D+", ""))
                 * ((long) Math.pow(1024,
                 str.endsWith("g") ? 3 :
@@ -767,7 +833,7 @@ public class Config {
         return (
                 radiusXZ == 0 ||
                         Math.sqrt(NumberConversions.square(loc.getX() - loc2.getX())
-                                + NumberConversions.square(loc.getZ() - loc.getZ())) < radiusXZ)
+                                + NumberConversions.square(loc.getZ() - loc2.getZ())) < radiusXZ)
                 &&
                 (radiusY == 0 || Math.sqrt(NumberConversions.square(loc.getY() - loc2.getY())) < radiusY);
 

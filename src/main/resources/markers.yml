@@ -1,0 +1,114 @@
+# ============================================================================
+# NMinimap Markers & Radar Configuration
+# ============================================================================
+# Marker textures live in NMinimap/markers/<name>.png.
+# After adding or modifying icons, run /minimap admin reload to rebuild the resource pack.
+# ============================================================================
+
+
+# Marker for the player themselves. Leave icon empty ("") to disable.
+player:
+  icon: "player"
+
+
+# Markers for other players in the same world. Leave icon empty ("") to disable.
+other-players:
+  icon: "player_small"
+  # GameModes to hide: https://jd.papermc.io/paper/26.2/org/bukkit/GameMode.html
+  hide-in-game-modes:
+    - SPECTATOR
+  # Hide players with the Invisibility potion effect
+  hide-when-invisible: true
+  # Hide players who have the nminimap.hide-on-map permission
+  hide-with-permission: false
+  # Hide players farther than this distance (in blocks). Set 0 to disable.
+  max-distance:
+    xz: 100
+    y: 0
+
+
+# Mob radar
+mob-radar:
+  enabled: true
+  # Require nminimap.allow-radar to enable the mob radar
+  require-permission: false
+  # How often to refresh the mob list, in ticks (20 ticks = 1 second)
+  update-interval: 10
+  # Hide mobs farther than this distance (in blocks). Set 0 to disable.
+  max-distance:
+    xz: 200
+    y: 30
+  # Whitelist of EntityTypes (leave empty to allow all except disallowed-mobs)
+  allowed-mobs: []
+  # Always hidden even if allowed-mobs is empty.
+  # EntityType names: https://jd.papermc.io/paper/26.2/org/bukkit/entity/EntityType.html
+  disallowed-mobs:
+    - ITEM
+    - ITEM_FRAME
+    - GLOW_ITEM_FRAME
+    - PAINTING
+    - EXPERIENCE_ORB
+    - ARROW
+    - SPECTRAL_ARROW
+    - TRIDENT
+    - AREA_EFFECT_CLOUD
+    - MARKER
+    - ITEM_DISPLAY
+    - TEXT_DISPLAY
+    - BLOCK_DISPLAY
+  default-marker:
+    icon: red_marker
+    allow-rotation: true
+  mob-markers:
+    zombie:
+      icon: zombie
+      allow-rotation: false
+    skeleton:
+      icon: skeleton
+      allow-rotation: false
+    spider:
+      icon: spider
+      allow-rotation: false
+
+
+# Static markers always displayed at fixed world coordinates
+static:
+  my-banner:
+    # Icon name from NMinimap/markers/
+    icon: "white_banner"
+    world: "world"
+    x: 0
+    z: 0
+    # Marker rotation (0..360)
+    yaw: 180
+
+
+# Per-icon rendering overrides baked into the resource pack (NMinimap/markers/<name>.png).
+#   width / height - rendered size in pixels
+#   keep-upright   - stay screen-upright on round maps (true) or spin with the map (false, default)
+icons:
+  player:
+    width: 5
+    height: 5
+    keep-upright: true
+  player_small:
+    width: 5
+    height: 5
+  red_marker:
+    width: 2
+    height: 2
+  white_banner:
+    width: 5
+    height: 5
+  zombie:
+    width: 5
+    height: 4
+    keep-upright: true
+  skeleton:
+    width: 5
+    height: 4
+    keep-upright: true
+  spider:
+    width: 5
+    height: 4
+    keep-upright: true

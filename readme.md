@@ -57,10 +57,10 @@ or [Resource Pack Manager](https://www.spigotmc.org/resources/resource-pack-mana
 - `nminimap.admin` - access for `/minimap admin` command
 - `nminimap.command.minimap` - access for player `/minimap` commands (if enabled in config)
 - `nminimap.scale.0_5/1/2/4/8` - access for `/minimap scale` command (if enabled in config)
-- `nminimap.frame.<frame-name>` - access for `/minimap frame <frame-name>` when that frame has `use-permission` enabled
+- `nminimap.frame.<frame-name>` - access for `/minimap frame <frame-name>` when that frame has `require-permission` enabled
 - `nminimap.allow-radar` - access for `/minimap radar enable` command (if enabled in config)
 - `nminimap.bedrock-bypass` - allow Bedrock players to use the minimap despite Bedrock restrictions
-- Another minimap commands can be accessed without any permissions (unless `command-permission.use` is enabled)
+- Another minimap commands can be accessed without any permissions (unless `general.commands.require-permission` is enabled)
 
 ### Admin commands
 - `/minimap admin reload` - reload config
@@ -70,7 +70,7 @@ or [Resource Pack Manager](https://www.spigotmc.org/resources/resource-pack-mana
 ### User commands
 
 - `/minimap scale 0.5/1/2/4/8` - set map scale. 0.5 - 2x2 pixels per block, 1 - one block per pixel, 2 - four blocks per pixel (2x2 zone), etc
-- `/minimap uiscale auto/1/2/4/6/8` - set minimap UI pixel scale on screen (`auto` adapts to screen resolution; allowed values are configured under `map-display.scale.allowed`)
+- `/minimap uiscale auto/1/2/4/6/8` - set minimap UI pixel scale on screen (`auto` adapts to screen resolution; allowed values are configured under `display.ui-scale.allowed`)
 - `/minimap side left/right` - set side of the screen where map will be displayed
 - `/minimap style round/square` - set map round or square
 - `/minimap disable/enable` - disable or enable map
@@ -117,44 +117,43 @@ Markers are just font images with special marks on texture, so they have same li
 
 
 To add marker, drop your image to `markers` directory and type `/minimap admin reload`. New resourcepack will be generated. \
-You can make images smaller/bigger using `markers.sizes` config property. Like in `player_small` default marker. \
-`keep-upright` (default true) keeps the icon screen-upright on a round map; set it to false to spin the icon with the map. This is baked into the resourcepack.
+You can make images smaller/bigger using the `icons` section in `markers.yml`. Like in `player_small` default marker. \
+`keep-upright` (default `false`) keeps the icon screen-upright on a round map when `true`, or spins it with the map when `false`. This is baked into the resourcepack.
 
 ### Frames
 
-Frames are borders drawn around the minimap. Players choose one with `/minimap frame <name>` (tab-complete lists available frames) or turn it off with `/minimap frame none`. New players get `default-settings.frame`. If a frame has `use-permission: true`, players need `nminimap.frame.<frame-name>`.
+Frames are borders drawn around the minimap. Players choose one with `/minimap frame <name>` (tab-complete lists available frames) or turn it off with `/minimap frame none`. New players get `player-defaults.frame`. If a frame has `require-permission: true`, players need `nminimap.frame.<frame-name>`.
 
-To add a frame, drop PNG files into the `frames` directory, reference them from the `frames` config section, and type `/minimap admin reload`. New resourcepack will be generated.
+To add a frame, drop PNG files into the `frames` directory, reference them in `frames.yml`, and type `/minimap admin reload`. New resourcepack will be generated.
 
 Each frame has two layer lists: `square` (used when the map is square) and `round` (used when the map is round). You can combine as many layers as you want. Layer `type` does not have to match map style — a round map may use a square overlay, and a square map may use a round ring.
 
 ```yaml
 frames:
   default:
+    require-permission: false
     square:
-      layers:
-        - texture: default_square
-          type: square
-          # z-index: 128   # omit to auto-assign 128, 129, ...
-          offset:
-            x: 0
-            y: 0
+      - texture: default_square
+        type: square
+        # z-index: 128   # omit to auto-assign 128, 129, ...
+        offset:
+          x: 0
+          y: 0
     round:
-      layers:
-        - texture: default_round
-          type: round
-          inset: 0
+      - texture: default_round
+        type: round
+        inset: 0
 ```
 
 `texture` is the file name in `NMinimap/frames/` without `.png`. Omitted `z-index` values are 128, 129, …; use under 128 to draw behind the map.
 
 Layer types:
-- `type: square` — flat texture above or below the map. Max size is 254×256, min height is 5. `offset.x` / `offset.y` shift it on screen (−127 to 127). Set `preserve-center: true` to crop from the quarter points instead of the center when downsizing to `map-pixel-size` (keeps centered edge details like N/S/E/W compass letters intact).
+- `type: square` — flat texture above or below the map. Max size is 254×256, min height is 5. `offset.x` / `offset.y` shift it on screen (−127 to 127). Set `preserve-center: true` to crop from the quarter points instead of the center when downsizing to `display.pixel-size` (keeps centered edge details like N/S/E/W compass letters intact).
 - `type: round` — horizontal strip the shader wraps into a ring. Strips are sliced into 256px-wide rows; packed height must stay ≤ 256 (min width is 4). A 1px-tall strip can be very long; a thicker strip must be shorter. `inset` pulls the ring inward over the map.
 
 Both types also support `rotate-with-player`. `inverse-rotation` flips the yaw-follow direction and only applies when `rotate-with-player` is true. You can add or replace layers at render time using [`AsyncFrameRenderEvent`](#frames-1).
 
-Both types can automatically downscale to fit `map-pixel-size`. Draw frames for size 126:
+Both types can automatically downscale to fit `display.pixel-size`. Draw frames for size 126:
 
 ![Same frame at two map-pixel-size values](images/frame_resize_example.png)
 
@@ -184,7 +183,7 @@ Supported mods:
 
 #### Iris/OptiFine shaders
 
-They are not compatible by default. Compatibility can be added by installing [Stitch](https://github.com/AshleyThew/stitch) mod (0.6.4 or newer) mod on client side.  The resource pack already includes what Stitch needs (requires `resourcepack.copy-shaders: true` and `resourcepack.enable-stitch: true`).  
+They are not compatible by default. Compatibility can be added by installing [Stitch](https://github.com/AshleyThew/stitch) mod (0.6.4 or newer) mod on client side.  The resource pack already includes what Stitch needs (requires `resourcepack.copy-defaults.shaders: true` and `resourcepack.enable-stitch: true`).  
 For players without it, you can disable NMinimap for Iris users with [NMinimapIrisBlocker](https://github.com/NezuShin/NMinimapIrisBlocker).  
 Also, immediatelyfast mod support can't be supported by shader since 26.3.
 
@@ -330,5 +329,5 @@ Also you can ask a question in the [discord server](https://discord.gg/rZ7gfCTr3
 ### Running on spigot
 
 Spigot is outdated server software and should not be used in production. However, it is possible to run NMinimap on Spigot.\
-Main problem is that spigot, unlike paper, cannot load chunks asynchronously. To run on spigot, you need to set `max-render-threads` config property to `1`. Otherwise, the server will freeze on chunck generation.\
-Also recommended to set `max-scale` to 1 or 2 to reduce server load.
+Main problem is that spigot, unlike paper, cannot load chunks asynchronously. To run on spigot, you need to set `performance.max-render-threads` config property to `1`. Otherwise, the server will freeze on chunck generation.\
+Also recommended to set `display.scale.max` to 1 or 2 to reduce server load.
