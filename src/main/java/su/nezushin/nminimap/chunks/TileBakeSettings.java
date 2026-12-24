@@ -4,7 +4,6 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import su.nezushin.nminimap.util.PerWorldSettingsUtil;
 import su.nezushin.nminimap.util.config.Config;
-import su.nezushin.nminimap.util.config.UndergroundLayer;
 import su.nezushin.nminimap.util.config.WaterRenderingSettings;
 
 import java.util.ArrayList;
@@ -31,10 +30,8 @@ public record TileBakeSettings(int maxLayers, int minAirGap, int minY, int maxY,
         biomeBlendRadius = Math.max(0, Math.min(7, biomeBlendRadius));
     }
 
-    public static TileBakeSettings current(World world, UndergroundLayer layer) {
+    public static TileBakeSettings current(World world) {
         int maxY = PerWorldSettingsUtil.getMaxY(world);
-        if (layer != null)
-            maxY = Math.min(maxY, layer.renderFromY());
         int blendRadius = Config.blockColorProvider.usesBiomes() ? Config.biomeBlendRadius : 0;
         return new TileBakeSettings(
                 Config.multiLayerMaxLayers,

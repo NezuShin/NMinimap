@@ -18,7 +18,7 @@ public class ChunkListener implements Listener {
 
         var chunk = e.getChunk();
         var chunkManager = NMinimap.getInstance().getChunkManager();
-        var entry = new ChunkEntry(chunk.getWorld().getName(), chunk.getX(), chunk.getZ(), null);
+        var entry = new ChunkEntry(chunk.getWorld().getName(), chunk.getX(), chunk.getZ());
 
         // Check synchronously before spawning an async task so neighbor-only loads don't race past unmark.
         if (chunkManager.isNeighborChunkLoading(entry)

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'su.nezushin'
-version = '1.0.10'
+version = '2.0.0'
 
 repositories {
     mavenCentral()
@@ -16,7 +16,6 @@ repositories {
     maven { url = uri("https://repo.codemc.io/repository/maven-releases/") }
     maven { url 'https://repo.extendedclip.com/releases/' }
     maven {url = 'https://hub.spigotmc.org/nexus/content/groups/public/'}
-    maven { url = "https://maven.enginehub.org/repo/" }
     maven { url = 'https://jitpack.io' }
     maven { url = uri("https://repo.opencollab.dev/main/") }
 }
@@ -33,8 +32,6 @@ dependencies {
     compileOnly('net.kyori:adventure-text-serializer-gson:4.23.0')
     compileOnly('net.kyori:adventure-text-serializer-legacy:4.23.0')
     compileOnly("de.clickism:modrinth-update-checker:1.0")
-    compileOnly('com.sk89q.worldguard:worldguard-bukkit:7.0.9')
-    compileOnly('com.sk89q.worldedit:worldedit-bukkit:7.2.14')
     compileOnly('org.geysermc.geyser:api:2.10.0-SNAPSHOT')
 }
 

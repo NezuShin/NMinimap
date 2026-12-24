@@ -4,7 +4,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.util.NumberConversions;
 import su.nezushin.anvil.orm.SqlFlag;
@@ -29,7 +28,6 @@ import su.nezushin.nminimap.util.ColorUtil;
 import su.nezushin.nminimap.util.DisallowedWorldsUtil;
 import su.nezushin.nminimap.util.config.Config;
 import su.nezushin.nminimap.util.config.Permission;
-import su.nezushin.nminimap.util.config.UndergroundLayer;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -40,8 +38,6 @@ public class NMapPlayer implements AnvilORMSerializable {
 
 
     private Player player;
-
-    private transient volatile UndergroundLayer activeLayer;
 
     private transient volatile PlayerCavity lastCavity;
 
@@ -166,9 +162,8 @@ public class NMapPlayer implements AnvilORMSerializable {
         var world = player.getWorld();
         var worldName = world.getName();
         final int playerY = player.getLocation().getBlockY();
-        final var layer = this.activeLayer;
 
-        final var cavity = findPlayerCavity(chunkManager, worldName, px, playerY, pz, layer);
+        final var cavity = findPlayerCavity(chunkManager, worldName, px, playerY, pz);
         final boolean underground = !cavity.sky();
         final boolean useConnected = underground && Config.multiLayerConnectedCaves;
 
@@ -176,7 +171,6 @@ public class NMapPlayer implements AnvilORMSerializable {
         ChunkTile[] cellTiles = null;
         byte[] cellIdxX = null;
         byte[] cellIdxZ = null;
-        boolean[] cellOutside = null;
         int[] connectedLayers = null;
 
         if (useConnected) {
@@ -184,7 +178,6 @@ public class NMapPlayer implements AnvilORMSerializable {
             cellTiles = new ChunkTile[cellCount];
             cellIdxX = new byte[cellCount];
             cellIdxZ = new byte[cellCount];
-            cellOutside = layer != null ? new boolean[cellCount] : null;
             int maxLayerCount = 1;
             long now = System.currentTimeMillis();
 
@@ -194,7 +187,6 @@ public class NMapPlayer implements AnvilORMSerializable {
                 var cx = Math.floorDiv(wx, 16);
                 var idxX = (byte) Math.floorDiv(Math.floorMod(wx, 16), tileScale);
                 int lastCz = Integer.MIN_VALUE;
-                boolean lastOutside = false;
                 ChunkTile lastTile = null;
 
                 for (var gy = 0; gy < gridH; gy++) {
@@ -203,18 +195,14 @@ public class NMapPlayer implements AnvilORMSerializable {
                     var cz = Math.floorDiv(wz, 16);
                     var idxZ = (byte) Math.floorDiv(Math.floorMod(wz, 16), tileScale);
 
-                    boolean outsideLayer = layer != null && !NMinimap.getInstance().getWorldGuardManager()
-                            .isInsideLayer(new Location(world, wx, layer.renderFromY(), wz), layer);
-
                     ChunkTile tile;
-                    if (lastTile != null && cz == lastCz && outsideLayer == lastOutside) {
+                    if (lastTile != null && cz == lastCz) {
                         tile = lastTile;
                     } else {
-                        var chunk = new ChunkEntry(worldName, cx, cz, outsideLayer ? null : layer);
+                        var chunk = new ChunkEntry(worldName, cx, cz);
                         tile = chunkManager.getOrRenderChunk(chunk);
                         chunkManager.getLastChunkUse().put(chunk, now);
                         lastCz = cz;
-                        lastOutside = outsideLayer;
                         lastTile = tile;
                     }
 
@@ -222,14 +210,12 @@ public class NMapPlayer implements AnvilORMSerializable {
                     cellTiles[cell] = tile;
                     cellIdxX[cell] = idxX;
                     cellIdxZ[cell] = idxZ;
-                    if (cellOutside != null)
-                        cellOutside[cell] = outsideLayer;
                     maxLayerCount = Math.max(maxLayerCount, tile.layerCount());
                 }
             }
 
             connectedLayers = computeConnectedLayers(
-                    cellTiles, cellIdxX, cellIdxZ, cellOutside,
+                    cellTiles, cellIdxX, cellIdxZ,
                     gridW, gridH, -minCell, -minCell + 1, tileScale, chunkSize, cellPx,
                     playerY, cavity, maxLayerCount);
         }
@@ -243,14 +229,12 @@ public class NMapPlayer implements AnvilORMSerializable {
                 ChunkTile tile;
                 int indexXX;
                 int indexZZ;
-                boolean outsideLayer;
                 int cell = gx + (gz + 1) * gridW;
 
                 if (useConnected) {
                     tile = cellTiles[cell];
                     indexXX = cellIdxX[cell];
                     indexZZ = cellIdxZ[cell];
-                    outsideLayer = cellOutside != null && cellOutside[cell];
                 } else {
                     var wx = px + bx * tileScale;
                     var wz = pz + bz * tileScale;
@@ -261,11 +245,7 @@ public class NMapPlayer implements AnvilORMSerializable {
                     var localX = Math.floorMod(wx, 16);
                     var localZ = Math.floorMod(wz, 16);
 
-                    // Blocks outside the WG layer region are drawn from the normal surface chunk
-                    outsideLayer = layer != null && !NMinimap.getInstance().getWorldGuardManager()
-                            .isInsideLayer(new Location(world, wx, layer.renderFromY(), wz), layer);
-
-                    var chunk = new ChunkEntry(worldName, cx, cz, outsideLayer ? null : layer);
+                    var chunk = new ChunkEntry(worldName, cx, cz);
                     tile = chunkManager.getOrRenderChunk(chunk);
 
                     chunkManager.getLastChunkUse().put(chunk, System.currentTimeMillis());
@@ -276,7 +256,7 @@ public class NMapPlayer implements AnvilORMSerializable {
 
                 int layerIndex = 0;
                 float aboveDarken = 0f;
-                if (underground && !outsideLayer) {
+                if (underground) {
                     if (useConnected) {
                         layerIndex = connectedLayers[cell];
                         if (layerIndex < 0) {
@@ -311,8 +291,6 @@ public class NMapPlayer implements AnvilORMSerializable {
                     color = ColorUtil.hillshadeRgb(color, drawY, northY, tileScale, (indexXX + indexZZ) & 1);
                     if (aboveDarken > 0f)
                         color = ColorUtil.darkenRgb(color, aboveDarken);
-                    if (outsideLayer)
-                        color = ColorUtil.darkenRgb(color, layer.darken());
 
                     if (cellPx == 1) {
                         pixels[gx + (gz * mapSize)] = color;
@@ -360,7 +338,7 @@ public class NMapPlayer implements AnvilORMSerializable {
      * Returns per-cell layer index, or {@code -1} for cells not connected to the player's open space.
      */
     private static int[] computeConnectedLayers(ChunkTile[] cellTiles, byte[] cellIdxX, byte[] cellIdxZ,
-                                                boolean[] cellOutside, int gridW, int gridH, int startX, int startGy,
+                                                int gridW, int gridH, int startX, int startGy,
                                                 int scale, int chunkSize, int cellPx, int playerY, PlayerCavity cavity,
                                                 int maxLayerCount) {
         int cellCount = gridW * gridH;
@@ -380,7 +358,7 @@ public class NMapPlayer implements AnvilORMSerializable {
         int startCell = startX + startGy * gridW;
 
         // 1. Prefer an exact playerY match at the player's own cell
-        tail = seedContainingCell(startCell, cellTiles, cellIdxX, cellIdxZ, cellOutside,
+        tail = seedContainingCell(startCell, cellTiles, cellIdxX, cellIdxZ,
                 scale, chunkSize, playerY, maxLayerCount, visited, connectedLayer, queue, tail);
         // 2. If the player's column is missing the layer at playerY (e.g. max-layers cutoff or hugging a wall),
         //    seed from adjacent cells containing playerY before falling back to cavity overlap
@@ -389,21 +367,21 @@ public class NMapPlayer implements AnvilORMSerializable {
                 int nx = startX + dir[0];
                 int ngy = startGy + dir[1];
                 if (nx >= 0 && nx < gridW && ngy >= 0 && ngy < gridH) {
-                    tail = seedContainingCell(nx + ngy * gridW, cellTiles, cellIdxX, cellIdxZ, cellOutside,
+                    tail = seedContainingCell(nx + ngy * gridW, cellTiles, cellIdxX, cellIdxZ,
                             scale, chunkSize, playerY, maxLayerCount, visited, connectedLayer, queue, tail);
                 }
             }
         }
         // 3. Final fallback (e.g. scale > 1 representative shift): match cavity overlap within maxYDiff
         if (tail == 0) {
-            tail = seedOverlappingCell(startCell, cellTiles, cellIdxX, cellIdxZ, cellOutside,
+            tail = seedOverlappingCell(startCell, cellTiles, cellIdxX, cellIdxZ,
                     scale, chunkSize, playerY, cavity, maxYDiff, maxLayerCount, visited, connectedLayer, queue, tail);
             if (tail == 0) {
                 for (var dir : NEIGHBOURS) {
                     int nx = startX + dir[0];
                     int ngy = startGy + dir[1];
                     if (nx >= 0 && nx < gridW && ngy >= 0 && ngy < gridH) {
-                        tail = seedOverlappingCell(nx + ngy * gridW, cellTiles, cellIdxX, cellIdxZ, cellOutside,
+                        tail = seedOverlappingCell(nx + ngy * gridW, cellTiles, cellIdxX, cellIdxZ,
                                 scale, chunkSize, playerY, cavity, maxYDiff, maxLayerCount, visited, connectedLayer, queue, tail);
                     }
                 }
@@ -440,8 +418,6 @@ public class NMapPlayer implements AnvilORMSerializable {
                 if (nx < 0 || nx >= gridW || ngy < 0 || ngy >= gridH)
                     continue;
                 int nextCell = nx + ngy * gridW;
-                if (cellOutside != null && cellOutside[nextCell])
-                    continue;
 
                 var nextTile = cellTiles[nextCell];
                 int nextIdxX = cellIdxX[nextCell];
@@ -487,23 +463,17 @@ public class NMapPlayer implements AnvilORMSerializable {
     }
 
     private static int seedContainingCell(int cell, ChunkTile[] cellTiles, byte[] cellIdxX, byte[] cellIdxZ,
-                                          boolean[] cellOutside, int scale, int chunkSize, int playerY,
+                                          int scale, int chunkSize, int playerY,
                                           int maxLayerCount, boolean[] visited, int[] connectedLayer,
                                           int[] queue, int tail) {
-        if (cellOutside != null && cellOutside[cell])
-            return tail;
-
         int layerIdx = cellTiles[cell].containingIndex(scale, cellIdxX[cell], cellIdxZ[cell], chunkSize, playerY);
         return enqueueSeed(cell, layerIdx, maxLayerCount, visited, connectedLayer, queue, tail);
     }
 
     private static int seedOverlappingCell(int cell, ChunkTile[] cellTiles, byte[] cellIdxX, byte[] cellIdxZ,
-                                           boolean[] cellOutside, int scale, int chunkSize, int playerY,
+                                           int scale, int chunkSize, int playerY,
                                            PlayerCavity cavity, int maxYDiff, int maxLayerCount, boolean[] visited,
                                            int[] connectedLayer, int[] queue, int tail) {
-        if (cellOutside != null && cellOutside[cell])
-            return tail;
-
         var tile = cellTiles[cell];
         int idxX = cellIdxX[cell];
         int idxZ = cellIdxZ[cell];
@@ -693,14 +663,13 @@ public class NMapPlayer implements AnvilORMSerializable {
      * Open space the player is in, from their own column at scale 1. Falls back to the neighbouring columns, then to
      * the last frame (also while the player's tile isn't rendered yet), then to an enclosed space at the player's Y.
      */
-    private PlayerCavity findPlayerCavity(ChunkManager chunkManager, String worldName, int px, int py, int pz,
-                                          UndergroundLayer layer) {
+    private PlayerCavity findPlayerCavity(ChunkManager chunkManager, String worldName, int px, int py, int pz) {
         PlayerCavity cavity = null;
-        var tile = chunkManager.getOrRenderChunk(new ChunkEntry(worldName, Math.floorDiv(px, 16), Math.floorDiv(pz, 16), layer));
+        var tile = chunkManager.getOrRenderChunk(new ChunkEntry(worldName, Math.floorDiv(px, 16), Math.floorDiv(pz, 16)));
         if (tile != chunkManager.getEmptyTile()) {
-            cavity = cavityAt(chunkManager, worldName, px, py, pz, layer);
+            cavity = cavityAt(chunkManager, worldName, px, py, pz);
             for (var i = 0; cavity == null && i < NEIGHBOURS.length; i++)
-                cavity = cavityAt(chunkManager, worldName, px + NEIGHBOURS[i][0], py, pz + NEIGHBOURS[i][1], layer);
+                cavity = cavityAt(chunkManager, worldName, px + NEIGHBOURS[i][0], py, pz + NEIGHBOURS[i][1]);
         }
 
         var last = lastCavity;
@@ -713,9 +682,8 @@ public class NMapPlayer implements AnvilORMSerializable {
         return cavity;
     }
 
-    private static PlayerCavity cavityAt(ChunkManager chunkManager, String worldName, int x, int y, int z,
-                                         UndergroundLayer layer) {
-        var tile = chunkManager.getOrRenderChunk(new ChunkEntry(worldName, Math.floorDiv(x, 16), Math.floorDiv(z, 16), layer));
+    private static PlayerCavity cavityAt(ChunkManager chunkManager, String worldName, int x, int y, int z) {
+        var tile = chunkManager.getOrRenderChunk(new ChunkEntry(worldName, Math.floorDiv(x, 16), Math.floorDiv(z, 16)));
         var localX = Math.floorMod(x, 16);
         var localZ = Math.floorMod(z, 16);
         int layerIndex = tile.containingIndex(1, localX, localZ, 16, y);
@@ -782,14 +750,6 @@ public class NMapPlayer implements AnvilORMSerializable {
         Arrays.fill(lastSentMapHashes, 0);
         lastSentMarkersHash = 0;
         saveAsync();
-    }
-
-    public void setActiveLayer(su.nezushin.nminimap.util.config.UndergroundLayer layer) {
-        this.activeLayer = layer;
-    }
-
-    public su.nezushin.nminimap.util.config.UndergroundLayer getActiveLayer() {
-        return this.activeLayer;
     }
 
 

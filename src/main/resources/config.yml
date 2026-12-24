@@ -138,9 +138,9 @@ rendering:
   # the surface is shown; otherwise the space at the player's height is shown.
   multi-layer:
     # Max open spaces stored per column (including the surface). 1 = classic surface-only map.
-    max-layers: 4
+    max-layers: 15
     # Minimum vertical height of a dry space to form a layer; thinner gaps count as solid.
-    min-air-gap: 1
+    min-air-gap: 2
 
     # Darkening for floors above the player's cave ceiling (0.0 = none, 1.0 = full black).
     # Scales smoothly from min (just above the player) to max (at "distance" blocks above or more).
@@ -207,7 +207,7 @@ rendering:
 
 
 # ============================================================================
-# Worlds & Regions
+# Worlds
 # ============================================================================
 worlds:
   # Worlds where the minimap is completely disabled
@@ -242,23 +242,6 @@ worlds:
         - BEDROCK
       # Override performance.cache.enabled (recommended false for temporary/arena worlds)
       cache-enabled: true
-
-  # WorldGuard-based underground layers (fixed Y-level cave overrides)
-  underground-layers:
-    # How often to check a player's current WorldGuard region, in ticks (20 ticks = 1 second)
-    update-interval: 10
-    layers:
-      cave_layer_1:
-        # WorldGuard region IDs where this layer is active
-        wg-regions:
-          - "my_cave_1"
-          - "my_cave_2"
-        # Start rendering from this Y level downwards (hides ceiling)
-        render-from-y: 50
-        # Priority when regions overlap (higher wins)
-        priority: 1
-        # Darken factor for chunks outside this region (0.0 = none, 1.0 = full black)
-        darken: 0.5
 
 
 # ============================================================================

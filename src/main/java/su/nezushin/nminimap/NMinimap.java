@@ -8,7 +8,6 @@ import su.nezushin.nminimap.bstats.Metrics;
 import su.nezushin.nminimap.command.MinimapCommand;
 import su.nezushin.nminimap.compatibility.GeyserManager;
 import su.nezushin.nminimap.compatibility.ModCompatibilityManager;
-import su.nezushin.nminimap.compatibility.WorldGuardManager;
 import su.nezushin.nminimap.database.DatabaseManager;
 import su.nezushin.nminimap.listeners.BlockListener;
 import su.nezushin.nminimap.listeners.ChunkListener;
@@ -44,7 +43,6 @@ public final class NMinimap extends JavaPlugin {
     private ResourcepackManager resourcepackManager;
     private DatabaseManager databaseManager;
     private ModCompatibilityManager modCompatibilityManager;
-    private WorldGuardManager worldGuardManager;
     private GeyserManager geyserManager;
     private UpdateCheckerManager updateCheckerManager;
     private MobRadarManager mobRadarManager;
@@ -126,10 +124,6 @@ public final class NMinimap extends JavaPlugin {
         resourcepackManager = new ResourcepackManager();
         databaseManager = new DatabaseManager();
         modCompatibilityManager = new ModCompatibilityManager();
-        worldGuardManager = new WorldGuardManager();
-        if (worldGuardManager.isEnabled()) {
-            getLogger().info("WorldGuard compatibility is enabled, underground layers will be supported");
-        }
         geyserManager = new GeyserManager();
         if (geyserManager.isEnabled()) {
             getLogger().info("Geyser-Spigot found, Bedrock player detection is enabled");
@@ -142,18 +136,6 @@ public final class NMinimap extends JavaPlugin {
         SchedulerUtil.getScheduler().async(() -> {
             playersWithMap.forEach(NMapPlayer::sendMap);
         }, 1, Config.mapRenderInterval);
-
-        SchedulerUtil.getScheduler().async(() -> {
-            if (worldGuardManager == null || !worldGuardManager.isEnabled()) return;
-
-            for (NMapPlayer mapPlayer : playersWithMap) {
-                var player = mapPlayer.getPlayer();
-                if (player == null || !player.isOnline()) continue;
-                var loc = player.getLocation();
-                var activeLayer = worldGuardManager.getActiveLayer(loc);
-                mapPlayer.setActiveLayer(activeLayer);
-            }
-        }, 10, Config.wgRegionUpdateInterval);
 
 
         Bukkit.getPluginManager().registerEvents(new MarkerListener(), getInstance());
@@ -245,10 +227,6 @@ public final class NMinimap extends JavaPlugin {
 
     public ModCompatibilityManager getModCompatibilityManager() {
         return modCompatibilityManager;
-    }
-
-    public WorldGuardManager getWorldGuardManager() {
-        return this.worldGuardManager;
     }
 
     public GeyserManager getGeyserManager() {

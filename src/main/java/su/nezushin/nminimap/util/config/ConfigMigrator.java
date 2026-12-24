@@ -193,24 +193,6 @@ public final class ConfigMigrator {
                 copyWaterSection(src.getConfigurationSection("water-rendering"), out, dstPath + ".water");
             }
         }
-
-        copyIfSet(legacy, "worldguard-region-update-interval", out, "worlds.underground-layers.update-interval");
-
-        if (legacy.isConfigurationSection("underground-layers")) {
-            var oldSection = legacy.getConfigurationSection("underground-layers");
-            out.createSection("worlds.underground-layers.layers");
-            for (var key : oldSection.getKeys(false)) {
-                var src = oldSection.getConfigurationSection(key);
-                if (src == null)
-                    continue;
-                var dstPath = "worlds.underground-layers.layers." + key;
-                out.createSection(dstPath);
-                copyIfSet(src, "wg-regions", out, dstPath + ".wg-regions");
-                copyIfSet(src, "render-from-y", out, dstPath + ".render-from-y");
-                copyIfSet(src, "priority", out, dstPath + ".priority");
-                copyIfSet(src, "darken", out, dstPath + ".darken");
-            }
-        }
     }
 
     private static void migrateResourcepack(FileConfiguration legacy, YamlConfiguration out) {

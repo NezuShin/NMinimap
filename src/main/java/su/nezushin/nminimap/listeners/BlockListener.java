@@ -44,7 +44,7 @@ public class BlockListener implements Listener {
         if ((structural && Config.multiLayerMaxLayers > 1) || b.getLightFromSky() == 15
                 || (b.getWorld().hasCeiling() && PerWorldSettingsUtil.getSkipCeiling(b.getWorld())))
             NMinimap.async(() -> {
-                NMinimap.getInstance().getChunkManager().reRenderChunk(new ChunkEntry(b.getWorld().getName(), Math.floorDiv(b.getX(), 16), Math.floorDiv(b.getZ(), 16), null));
+                NMinimap.getInstance().getChunkManager().reRenderChunk(new ChunkEntry(b.getWorld().getName(), Math.floorDiv(b.getX(), 16), Math.floorDiv(b.getZ(), 16)));
             });
     }
 

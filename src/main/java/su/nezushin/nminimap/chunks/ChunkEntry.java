@@ -4,15 +4,13 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import su.nezushin.nminimap.util.config.Config;
-import su.nezushin.nminimap.util.config.UndergroundLayer;
 
 import java.io.File;
 
-public record ChunkEntry(String world, int x, int z, UndergroundLayer layer) {
+public record ChunkEntry(String world, int x, int z) {
 
     public File getAsFile() {
-        String layerSuffix = layer != null ? "_layer_" + layer.id() : "";
-        return new File(Config.cacheFolder, world + "." + x + "." + z + layerSuffix + ".bin.gz");
+        return new File(Config.cacheFolder, world + "." + x + "." + z + ".bin.gz");
     }
 
     public World getWorld() {//fix for cases where world is not loaded when cache is already there

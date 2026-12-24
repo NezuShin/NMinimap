@@ -1,5 +1,5 @@
 name: NMinimap
-version: '1.0.10'
+version: '2.0.0'
 main: su.nezushin.nminimap.NMinimap
 api-version: '1.21'
 
@@ -16,7 +16,6 @@ softdepend:
   - PassengerAPI
   - AnvilORM
   - PlaceholderAPI
-  - WorldGuard
   - Geyser-Spigot
 
 

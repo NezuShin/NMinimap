@@ -77,19 +77,12 @@ public class ChunkCache {
                 if (!file.getName().endsWith(".bin.gz"))
                     continue;
 
-                int z;
-                su.nezushin.nminimap.util.config.UndergroundLayer layer = null;
-                int layerIndex = name[2].indexOf("_layer_");
-                if (layerIndex != -1) {
-                    z = Integer.parseInt(name[2].substring(0, layerIndex));
-                    String layerId = name[2].substring(layerIndex + "_layer_".length());
-                    layer = Config.undergroundLayers.stream()
-                            .filter(i -> i.id().equalsIgnoreCase(layerId))
-                            .findFirst()
-                            .orElse(null);
-                } else {
-                    z = Integer.parseInt(name[2]);
+                if (name.length < 3 || name[2].contains("_layer_")) {
+                    file.delete();
+                    deletedOld++;
+                    continue;
                 }
+                int z = Integer.parseInt(name[2]);
                 if (Config.cacheValidateWorlds) {
                     if (Bukkit.getWorld(name[0]) == null) {
                         deletedInvalidWorlds++;
@@ -99,7 +92,7 @@ public class ChunkCache {
                 }
                 if (!PerWorldSettingsUtil.getAllowFileCache(name[0]))
                     continue;
-                cachedFiles.add(new ChunkEntry(name[0], Integer.parseInt(name[1]), z, layer));
+                cachedFiles.add(new ChunkEntry(name[0], Integer.parseInt(name[1]), z));
             }
         } catch (IOException e) {
             throw new RuntimeException(e);
@@ -146,7 +139,7 @@ public class ChunkCache {
                         var baked = tile.bakeSettings();
                         if (Config.cacheReRenderWhenConfigChanged) {
                             var world = chunk.getWorld();
-                            if (baked == null || world == null || !baked.equals(TileBakeSettings.current(world, chunk.layer()))) {
+                            if (baked == null || world == null || !baked.equals(TileBakeSettings.current(world))) {
                                 outdated = true;
                             }
                         }

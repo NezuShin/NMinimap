@@ -69,7 +69,7 @@ public class ChunkRender {
                 if (dx == 0 && dz == 0)
                     continue;
                 int slot = (dx + 1) + (dz + 1) * 3;
-                var neighborEntry = new ChunkEntry(chunk.world(), chunk.x() + dx, chunk.z() + dz, null);
+                var neighborEntry = new ChunkEntry(chunk.world(), chunk.x() + dx, chunk.z() + dz);
                 chunkManager.markNeighborChunkLoading(neighborEntry);
                 allFutures[slot] = ChunkLoadingUtil.getBiomeSnapshotAt(world, chunk.x() + dx, chunk.z() + dz)
                         .handle((supplier, ex) -> {
@@ -132,8 +132,6 @@ public class ChunkRender {
 
                     // Inclusive block Y; default config max is unbounded, so clamp to the world
                     int maxY = Math.min(PerWorldSettingsUtil.getMaxY(world), world.getMaxHeight() - 1);
-                    if (chunk.layer() != null)
-                        maxY = Math.min(maxY, chunk.layer().renderFromY());
 
                     int maxLayers = Config.multiLayerMaxLayers;
                     int minAirGap = Config.multiLayerMinAirGap;
@@ -149,7 +147,7 @@ public class ChunkRender {
                         }
                     }
 
-                    var tile = bake(columns, TileBakeSettings.current(world, chunk.layer()), water);
+                    var tile = bake(columns, TileBakeSettings.current(world), water);
                     chunkManager.getLoadedTiles().put(chunk, tile);
                     chunkManager.getLastChunkUse().put(chunk, System.currentTimeMillis());
                     chunkManager.getChunkCache().saveToCache(chunk, tile);

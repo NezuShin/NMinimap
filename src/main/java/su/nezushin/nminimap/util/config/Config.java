@@ -29,8 +29,7 @@ import java.util.regex.Pattern;
 public class Config {
 
     private static final List<String> CONFIG_IGNORED_SECTIONS = List.of(
-            "worlds.overrides",
-            "worlds.underground-layers.layers"
+            "worlds.overrides"
     );
 
     private static final List<String> MARKERS_IGNORED_SECTIONS = List.of(
@@ -43,7 +42,7 @@ public class Config {
     public static FileConfiguration markersConfig;
     public static FileConfiguration framesConfig;
 
-    public static int mapId, maxRenderThreads = 30, mysqlPort, mapRenderInterval, mapPixelSize = 40, wgRegionUpdateInterval, mobRadarUpdateInterval,
+    public static int mapId, maxRenderThreads = 30, mysqlPort, mapRenderInterval, mapPixelSize = 40, mobRadarUpdateInterval,
             mapDisplayOffsetX = 60, mapDisplayOffsetY = 60, mapDisplayScaleDefault = 0,
             multiLayerMaxLayers = 4, multiLayerMinAirGap = 1, multiLayerDarkenDistance = 32,
             multiLayerConnectedMinOverlap = 1, multiLayerConnectedMaxYDiff = 8, multiLayerConnectedMaxDistance = 0,
@@ -75,8 +74,6 @@ public class Config {
             cacheLoadDelay = 20;
 
     public static List<String> resourcepackCopyDestinations = new ArrayList<>(), resourcepackZipDestinations = new ArrayList<>(), defaultEnableBrands = new ArrayList<>();
-
-    public static List<UndergroundLayer> undergroundLayers = new ArrayList<>();
 
     public static List<StaticMarker> staticMarkers = new ArrayList<>();
 
@@ -251,7 +248,7 @@ public class Config {
         multiLayerSkipBlocks = loadMaterialsSoft(config.getStringList("rendering.multi-layer.skip-blocks"));
         RenderUtil.reloadPassable(multiLayerSkipBlocks);
 
-        // Worlds & regions
+        // Worlds
         var worldBlacklistRegexString = config.getString("worlds.disabled.regex", "");
         useDisallowedWorldsRegex = worldBlacklistRegexString != null && !worldBlacklistRegexString.isEmpty();
         if (useDisallowedWorldsRegex) {
@@ -262,8 +259,6 @@ public class Config {
         disallowedWorlds = new HashSet<>(config.getStringList("worlds.disabled.names"));
         perWorldSettings = loadPerWorldSettings(config);
         PerWorldSettingsUtil.clearCache();
-        wgRegionUpdateInterval = config.getInt("worlds.underground-layers.update-interval", 10);
-        undergroundLayers = loadUndergroundLayers(config);
 
         // Resource pack
         resourcepackCopyMarkers = config.getBoolean("resourcepack.copy-defaults.markers", true);
@@ -729,26 +724,6 @@ public class Config {
         if (value != null)
             return Boolean.parseBoolean(value.toString());
         return def;
-    }
-
-    private static List<UndergroundLayer> loadUndergroundLayers(FileConfiguration config) {
-        var cs = config.getConfigurationSection("worlds.underground-layers.layers");
-        if (cs == null)
-            return Lists.newArrayList();
-
-        List<UndergroundLayer> list = new ArrayList<>();
-        for (var key : cs.getKeys(false)) {
-            var path = "worlds.underground-layers.layers." + key;
-            List<String> regions = config.getStringList(path + ".wg-regions");
-            list.add(new UndergroundLayer(
-                    key,
-                    regions,
-                    config.getInt(path + ".render-from-y", 64),
-                    config.getInt(path + ".priority", 0),
-                    (float) config.getDouble(path + ".darken", 0.5)
-            ));
-        }
-        return list;
     }
 
     private static List<PerWorldSettings> loadPerWorldSettings(FileConfiguration config) {
