@@ -63,13 +63,16 @@ public class MarkerManager {
                 var variants = GlyphVariant.MARKER;
                 var imageNames = new String[variants.length];
                 var written = new ArrayList<File>(variants.length);
-                var flags = ImageCanvasUtil.markerFlags(Config.getMarkerKeepUpright(markerName));
+                var flags = ImageCanvasUtil.markerFlags(
+                        Config.getMarkerKeepUpright(markerName),
+                        Config.getMarkerClip(markerName));
                 var size = Config.getMarkerSize(markerName);
+                var zIndex = Config.getMarkerZIndex(markerName);
                 try {
                     for (var i = 0; i < variants.length; i++) {
                         imageNames[i] = markerName + variants[i].suffix();
                         var outFile = context.imageFile(imageNames[i]);
-                        ImageCanvasUtil.processPng(image, variants[i].colors(), outFile, size, 1, flags);
+                        ImageCanvasUtil.processPng(image, variants[i].colors(), outFile, size, 1, flags, zIndex);
                         written.add(outFile);
                     }
                 } catch (Exception ex) {

@@ -512,6 +512,16 @@ public class Config {
         return markersConfig != null && markersConfig.getBoolean("icons." + marker + ".keep-upright", false);
     }
 
+    public static boolean getMarkerClip(String marker) {
+        return markersConfig == null || markersConfig.getBoolean("icons." + marker + ".clip", true);
+    }
+
+    public static int getMarkerZIndex(String marker) {
+        if (markersConfig == null)
+            return 0;
+        return Math.max(0, Math.min(255, markersConfig.getInt("icons." + marker + ".z-index", 0)));
+    }
+
     public static List<File> getResourcepackCopyDestinationFiles() {
         return resourcepackCopyDestinations.stream().map(i -> Path.of(i).isAbsolute() ? new File(i) : new File(NMinimap.getInstance().getDataFolder().getParentFile(), i)).toList();
     }

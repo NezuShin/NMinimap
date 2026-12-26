@@ -1,13 +1,13 @@
 // The minimap under shader packs (Stitch mod): include/fragment_body.glsl ported to the stitch interface.
 // The plugin puts config.glsl's defines above this when it writes the resourcepack.
-// custom: 1 square map, 2 round map, 3 round border, 4 square border, 5 marker, 6 RGB square map, 7 RGB round map, 0 not the minimap's
+// custom: 1 square map, 2 round map, 3 round border, 4 square border, 5 unclipped marker, 6 RGB square map, 7 RGB round map, 8 square-clipped marker, 9 round-clipped marker, 0 not the minimap's
 
 #define PI 3.14159
 
 vec4 minimap(vec4 color) {
     if (
-        (custom == 1 && (uvCoord.x < 1.0 || uvCoord.y < 1.0 || uvCoord.x > MAP_CONTENT_SIZE+1 || uvCoord.y > MAP_CONTENT_SIZE+1)) ||
-        ((custom == 2 || custom == 7) && length(uvCoord - 1 - MAP_CROP_RADIUS) > MAP_CROP_RADIUS)
+        ((custom == 1 || custom == 8) && (uvCoord.x < 1.0 || uvCoord.y < 1.0 || uvCoord.x > MAP_CONTENT_SIZE+1 || uvCoord.y > MAP_CONTENT_SIZE+1)) ||
+        ((custom == 2 || custom == 7 || custom == 9) && length(uvCoord - 1 - MAP_CROP_RADIUS) > MAP_CROP_RADIUS)
     )
         return vec4(0);
     else if (custom == 6 || custom == 7) // 24-bit RGB map (2x2 texels per screen pixel)
@@ -107,8 +107,8 @@ bool stitch_final(out vec4 color) {
     vec4 texel = vec4(0);
     if (custom == 1 || custom == 2)
         texel = stitch_texel_fetch(ivec2(box.xy + min(floor(uvCoord), vec2(127))));
-    else if (custom == 5)
-        texel = stitch_texel_fetch(ivec2(floor(uvCoord)));
+    else if (custom == 5 || custom == 8 || custom == 9)
+        texel = stitch_texel_fetch(ivec2(floor(markerUv)));
     color = minimap(texel);
     if (color.a == 0.0)
         discard;

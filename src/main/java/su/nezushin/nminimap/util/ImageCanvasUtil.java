@@ -15,6 +15,8 @@ public class ImageCanvasUtil {
     public static final int FL_INV_ROT = 2;
     /** Matches {@code FL_KEEP_CENTER} in {@code vertex_body.glsl}. */
     public static final int FL_KEEP_CENTER = 4;
+    /** Matches {@code FL_NO_CLIP} in {@code vertex_body.glsl}. */
+    public static final int FL_NO_CLIP = 8;
 
     public static int frameFlags(boolean rotateWithPlayer, boolean inverseRotation) {
         return frameFlags(rotateWithPlayer, inverseRotation, false);
@@ -27,10 +29,16 @@ public class ImageCanvasUtil {
     }
 
     /**
-     * Marker sprites stay screen-upright on a round map unless {@code FL_ROTATE} is set.
+     * Marker sprites stay screen-upright on a round map unless {@code FL_ROTATE} is set,
+     * and clip to the minimap area unless {@code FL_NO_CLIP} is set.
      */
     public static int markerFlags(boolean keepUpright) {
-        return keepUpright ? 0 : FL_ROTATE;
+        return markerFlags(keepUpright, true);
+    }
+
+    public static int markerFlags(boolean keepUpright, boolean clip) {
+        return (keepUpright ? 0 : FL_ROTATE)
+                | (clip ? 0 : FL_NO_CLIP);
     }
 
     /**
@@ -42,7 +50,11 @@ public class ImageCanvasUtil {
      * @throws IOException
      */
     public static void processPng(BufferedImage originalImage, List<Integer> colors, File outFile, int[] markerSize, int green, int flags) throws IOException {
-        ImageIO.write(packMarker(originalImage, colors, markerSize, green, flags), "png", outFile);
+        processPng(originalImage, colors, outFile, markerSize, green, flags, 0);
+    }
+
+    public static void processPng(BufferedImage originalImage, List<Integer> colors, File outFile, int[] markerSize, int green, int flags, int zIndex) throws IOException {
+        ImageIO.write(packMarker(originalImage, colors, markerSize, green, flags, zIndex), "png", outFile);
     }
 
     /**
@@ -88,6 +100,10 @@ public class ImageCanvasUtil {
     }
 
     private static BufferedImage packMarker(BufferedImage originalImage, List<Integer> colors, int[] markerSize, int green, int flags) {
+        return packMarker(originalImage, colors, markerSize, green, flags, 0);
+    }
+
+    private static BufferedImage packMarker(BufferedImage originalImage, List<Integer> colors, int[] markerSize, int green, int flags, int zIndex) {
 
         int width = originalImage.getWidth();
         int height = originalImage.getHeight();
@@ -99,11 +115,13 @@ public class ImageCanvasUtil {
         g2d.drawImage(originalImage, 1, 0, null);
         g2d.dispose();
 
-        //markers in corners
-        resultImage.setRGB(0, 0, new Color(((float) colors.get(0)) / 255.0f, ((float) green) / 255.0f, 0.0f, 1.0f / 100f).getRGB());
-        resultImage.setRGB(0, height - 1, new Color(((float) colors.get(1)) / 255.0f, ((float) green) / 255.0f, 0.0f, 1.0f / 100f).getRGB());
-        resultImage.setRGB(width + 1, height - 1, new Color(((float) colors.get(2)) / 255.0f, ((float) green) / 255.0f, 0.0f, 1.0f / 100f).getRGB());
-        resultImage.setRGB(width + 1, 0, new Color(((float) colors.get(3)) / 255.0f, ((float) green) / 255.0f, 0.0f, 1.0f / 100f).getRGB());
+        int zValue = Math.max(0, Math.min(255, zIndex));
+
+        //markers in corners; B holds z-index (0..255) for markers, 0 for frames
+        resultImage.setRGB(0, 0, new Color(((float) colors.get(0)) / 255.0f, ((float) green) / 255.0f, ((float) zValue) / 255.0f, 1.0f / 100f).getRGB());
+        resultImage.setRGB(0, height - 1, new Color(((float) colors.get(1)) / 255.0f, ((float) green) / 255.0f, ((float) zValue) / 255.0f, 1.0f / 100f).getRGB());
+        resultImage.setRGB(width + 1, height - 1, new Color(((float) colors.get(2)) / 255.0f, ((float) green) / 255.0f, ((float) zValue) / 255.0f, 1.0f / 100f).getRGB());
+        resultImage.setRGB(width + 1, 0, new Color(((float) colors.get(3)) / 255.0f, ((float) green) / 255.0f, ((float) zValue) / 255.0f, 1.0f / 100f).getRGB());
 
         int newWidth = markerSize == null ? width + 2 : markerSize[0];
         int newHeight = markerSize == null ? height : markerSize[1];

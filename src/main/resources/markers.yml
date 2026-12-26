@@ -86,29 +86,39 @@ static:
 # Per-icon rendering overrides baked into the resource pack (NMinimap/markers/<name>.png).
 #   width / height - rendered size in pixels
 #   keep-upright   - stay screen-upright on round maps (true) or spin with the map (false, default)
+#   clip           - cut off parts outside the minimap area (true, default) or let them overflow (false)
+#   z-index        - draw order between markers (0..255, higher draws on top; default: 0)
+#                    0..127 draws under front frames, 128..255 draws over front frames
 icons:
   player:
     width: 5
     height: 5
     keep-upright: true
+    z-index: 100
   player_small:
     width: 5
     height: 5
-  red_marker:
-    width: 2
-    height: 2
+    z-index: 80
   white_banner:
     width: 5
     height: 5
+    z-index: 50
   zombie:
     width: 5
     height: 4
     keep-upright: true
+    z-index: 20
   skeleton:
     width: 5
     height: 4
     keep-upright: true
+    z-index: 20
   spider:
     width: 5
     height: 4
     keep-upright: true
+    z-index: 20
+  red_marker:
+    width: 2
+    height: 2
+    z-index: 10

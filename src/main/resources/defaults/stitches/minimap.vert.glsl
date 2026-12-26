@@ -5,10 +5,13 @@
 #define FL_ROTATE 1
 #define FL_INV_ROT 2
 #define FL_KEEP_CENTER 4
+#define FL_NO_CLIP 8
 
-// Screen layers: frames under the map (red < 128) below MAP_LAYER, frames over it above, markers just above the map
+// Screen layers around MAP_LAYER:
+//   back frames (0..127): -128..-1, map: 0, markers (0..127): 1..128.85,
+//   front frames (128..255): 130..257, markers (128..255): 259..386.85
 #define MAP_LAYER 20.0
-#define MARKER_LAYER 20.04
+#define LAYER_STEP 0.05
 
 const vec2 corners[] = vec2[](vec2(0, 0), vec2(0, 1), vec2(1, 1), vec2(1, 0));
 
@@ -42,6 +45,7 @@ void place(inout StitchVertex v, vec2 map, bool isRight, float layer) {
 void stitch_vertex(inout StitchVertex v) {
     custom = 0;
     uvCoord = vec2(0);
+    markerUv = vec2(0);
     b_meta = vec3(0);
     box = vec4(0);
 
@@ -145,7 +149,7 @@ void stitch_vertex(inout StitchVertex v) {
 
         place(v, map, isRight, MAP_LAYER);
     }
-    else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xffff) == 0x0100)) //Markers
+    else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xff00) == 0x0100)) //Markers
     {
         idx = int(round(testColor.r * 255)) - 1;
         corner = corners[idx % 4];
@@ -163,8 +167,6 @@ void stitch_vertex(inout StitchVertex v) {
         if (isRound)
         {
             rotAngle = mat2_rotate_z(yaw);
-            pos -= 0.5;
-            pos = normalize(pos) * clamp(length(pos), 0.0, MAP_CROP_RADIUS / 128.0) + 0.5;
 
             if ((flags & FL_ROTATE) == 0)
                 angle -= yaw;
@@ -176,6 +178,10 @@ void stitch_vertex(inout StitchVertex v) {
         vec2 mapSize = vec2(128.0 * ((uiScale > 0 && uiScale <= 16) ? float(uiScale) : autoScale));
 
         vec2 map = rotAngle * (mat2_rotate_z(angle) * ((corner - 0.5) / 64 * scaleData) + pos - 0.5) + offset;
+        bool clip = (flags & FL_NO_CLIP) == 0;
+        custom = clip ? (isRound ? 9 : 8) : 5;
+        uvCoord = map * 128.0;
+        markerUv = v.uv * texSize; // the glyph's texel, for stitch_final
         map *= mapSize;
 
         if (isRight)
@@ -183,9 +189,12 @@ void stitch_vertex(inout StitchVertex v) {
         else
             map = map + MAP_OFFSET;
 
-        place(v, map, isRight, MARKER_LAYER);
-        custom = 5;
-        uvCoord = v.uv * texSize; // the glyph's texel, for stitch_final
+        int zIndex = idTex & 0xff;
+        ivec3 c = ivec3(round(tint.rgb * 255.0));
+        float tie = float((c.x + c.y * 11 + c.z * 5) & 127) * (0.85 / 128.0);
+        float markerLayer = (zIndex < 128 ? float(zIndex + 1) : float(zIndex + 131)) + tie;
+
+        place(v, map, isRight, MAP_LAYER + markerLayer * LAYER_STEP);
     }
     else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xffff) == 0x0200)) //Square border
     {
@@ -225,7 +234,10 @@ void stitch_vertex(inout StitchVertex v) {
         else
             map = map + MAP_OFFSET + vec2(-(126 - MAP_CONTENT_SIZE) / 256.0) * mapSize;
 
-        place(v, map, isRight, MAP_LAYER + 40.0 * (tint.r - 0.5));
+        int frameZ = int(round(tint.r * 255.0));
+        float frameLayer = frameZ < 128 ? float(frameZ - 128) : float(frameZ + 2);
+
+        place(v, map, isRight, MAP_LAYER + frameLayer * LAYER_STEP);
     }
     else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xffff) == 0x0300)) //Round border
     {
@@ -275,6 +287,9 @@ void stitch_vertex(inout StitchVertex v) {
         else
             map = map + MAP_OFFSET + vec2(-(126 - MAP_CONTENT_SIZE) / 256.0) * mapSize;
 
-        place(v, map, isRight, MAP_LAYER + 40.0 * (tint.r - 0.5));
+        int frameZ = int(round(tint.r * 255.0));
+        float frameLayer = frameZ < 128 ? float(frameZ - 128) : float(frameZ + 2);
+
+        place(v, map, isRight, MAP_LAYER + frameLayer * LAYER_STEP);
     }
 }

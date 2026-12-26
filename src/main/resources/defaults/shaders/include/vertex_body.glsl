@@ -1,6 +1,12 @@
 #define FL_ROTATE 1
 #define FL_INV_ROT 2
 #define FL_KEEP_CENTER 4
+#define FL_NO_CLIP 8
+
+// Depth layer spacing around MAP_DEPTH (works for both standard-Z < 0 and reverse-Z > 0):
+//   back frames (0..127): -128..-1, map: 0, markers (0..127): 1..128.85,
+//   front frames (128..255): 130..257, markers (128..255): 259..386.85
+#define DEPTH_STEP 0.000024
 
 vec2 texSize = textureSize(Sampler0, 0);
 ivec2 uv = ivec2(UV0 * texSize);
@@ -115,7 +121,7 @@ if (id(mapUV + ivec2(0)) == 0xFF0000 && id(mapUV + ivec2(1, 0)) == 0x597D27 && i
     sphericalVertexDistance = 0;
     cylindricalVertexDistance = 0;
 }
-else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xffff) == 0x0100)) //Markers
+else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xff00) == 0x0100)) //Markers
 {
 #if !defined(GL_ARB_shader_draw_parameters) || defined(NO_PARAMS) //Checking color if GPU doesn't have extension
     idx = int(round(testColor.r * 255)) - 1;
@@ -135,8 +141,6 @@ else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xff
     if (isRound)
     {
         rotAngle = mat2_rotate_z(yaw);
-        pos -= 0.5;
-        pos = normalize(pos) * clamp(length(pos), 0.0, MAP_CROP_RADIUS / 128.0) + 0.5;
 
         if ((flags & FL_ROTATE) == 0)
             angle -= yaw;
@@ -152,6 +156,11 @@ else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xff
     #endif
 
     vec2 map = rotAngle * (mat2_rotate_z(angle) * ((corner - 0.5) / 64 * scaleData) + pos - 0.5) + offset;
+    if ((flags & FL_NO_CLIP) == 0)
+    {
+        custom = isRound ? 9 : 8;
+        uvCoord = map * 128.0;
+    }
     map *= mapSize;
 
     if (isRight)
@@ -165,7 +174,12 @@ else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xff
     map *= vec2(1, -ProjMat[1][1]/ProjMat[0][0]);
     #endif
 
-    gl_Position = vec4(map + vec2(isRight? 1 : -1, 1), MARKER_DEPTH, 1);
+    int zIndex = idTex & 0xff;
+    ivec3 c = ivec3(round(Color.rgb * 255.0));
+    float tie = float((c.x + c.y * 11 + c.z * 5) & 127) * (0.85 / 128.0);
+    float markerLayer = (zIndex < 128 ? float(zIndex + 1) : float(zIndex + 131)) + tie;
+
+    gl_Position = vec4(map + vec2(isRight? 1 : -1, 1), MAP_DEPTH * (1.0 + markerLayer * DEPTH_STEP), 1);
     vertexColor = vec4(1);
     
     sphericalVertexDistance = 0;
@@ -224,7 +238,10 @@ else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xff
     map *= vec2(1, -ProjMat[1][1]/ProjMat[0][0]);
     #endif
 
-    gl_Position = vec4(map + vec2(isRight? 1 : -1, 1), MAP_DEPTH * (1 + 0.0001 * (Color.r-0.5)), 1);
+    int frameZ = int(round(Color.r * 255.0));
+    float frameLayer = frameZ < 128 ? float(frameZ - 128) : float(frameZ + 2);
+
+    gl_Position = vec4(map + vec2(isRight? 1 : -1, 1), MAP_DEPTH * (1.0 + frameLayer * DEPTH_STEP), 1);
     vertexColor = vec4(1);
     
     sphericalVertexDistance = 0;
@@ -290,7 +307,10 @@ else if (texSize == vec2(256) && round(testColor.a * 255) == 3 && ((idTex & 0xff
     map *= vec2(1, -ProjMat[1][1]/ProjMat[0][0]);
     #endif
 
-    gl_Position = vec4(map + vec2(isRight? 1 : -1, 1), MAP_DEPTH * (1 + 0.0001 * (Color.r-0.5)), 1);
+    int frameZ = int(round(Color.r * 255.0));
+    float frameLayer = frameZ < 128 ? float(frameZ - 128) : float(frameZ + 2);
+
+    gl_Position = vec4(map + vec2(isRight? 1 : -1, 1), MAP_DEPTH * (1.0 + frameLayer * DEPTH_STEP), 1);
     vertexColor = vec4(1);
     
     sphericalVertexDistance = 0;

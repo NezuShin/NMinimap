@@ -5,8 +5,7 @@
 #define NO_PARAMS
 #define ADD_SHIFT
 
-#define MAP_DEPTH 0.9999
-#define MARKER_DEPTH 0.9999
+#define MAP_DEPTH 0.990
 
 #include <nminimap:config.glsl>
 

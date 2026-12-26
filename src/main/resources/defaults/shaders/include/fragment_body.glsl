@@ -3,8 +3,8 @@
 #endif
 
 if (
-    (custom == 1 && (uvCoord.x < 1.0 || uvCoord.y < 1.0 || uvCoord.x > MAP_CONTENT_SIZE+1 || uvCoord.y > MAP_CONTENT_SIZE+1)) ||
-    ((custom == 2 || custom == 7) && length(uvCoord - 1 - MAP_CROP_RADIUS) > MAP_CROP_RADIUS)
+    ((custom == 1 || custom == 8) && (uvCoord.x < 1.0 || uvCoord.y < 1.0 || uvCoord.x > MAP_CONTENT_SIZE+1 || uvCoord.y > MAP_CONTENT_SIZE+1)) ||
+    ((custom == 2 || custom == 7 || custom == 9) && length(uvCoord - 1 - MAP_CROP_RADIUS) > MAP_CROP_RADIUS)
 )
     discard;
 else if (custom == 6 || custom == 7) // 24-bit RGB map (2x2 texels per screen pixel)

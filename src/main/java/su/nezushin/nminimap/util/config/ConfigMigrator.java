@@ -22,6 +22,16 @@ public final class ConfigMigrator {
 
     public static final int CURRENT_CONFIG_VERSION = 2;
 
+    private static final Map<String, Integer> DEFAULT_ICON_Z_INDEX = Map.of(
+            "player", 100,
+            "player_small", 80,
+            "white_banner", 50,
+            "zombie", 20,
+            "skeleton", 20,
+            "spider", 20,
+            "red_marker", 10
+    );
+
     public record MigrationResult(
             YamlConfiguration config,
             YamlConfiguration markers,
@@ -366,6 +376,15 @@ public final class ConfigMigrator {
                 copyIfSet(src, "width", out, dstPath + ".width");
                 copyIfSet(src, "height", out, dstPath + ".height");
                 copyIfSet(src, "keep-upright", out, dstPath + ".keep-upright");
+                copyIfSet(src, "clip", out, dstPath + ".clip");
+                if (src.contains("z-index")) {
+                    out.set(dstPath + ".z-index", src.get("z-index"));
+                } else {
+                    var defaultZIndex = DEFAULT_ICON_Z_INDEX.get(key);
+                    if (defaultZIndex != null) {
+                        out.set(dstPath + ".z-index", defaultZIndex);
+                    }
+                }
             }
         }
     }
