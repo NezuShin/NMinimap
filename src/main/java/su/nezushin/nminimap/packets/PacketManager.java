@@ -1,11 +1,16 @@
 package su.nezushin.nminimap.packets;
 
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.PacketListenerAbstract;
+import com.github.retrooper.packetevents.event.PacketListenerCommon;
+import com.github.retrooper.packetevents.event.PacketListenerPriority;
+import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPassengers;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.scheduler.BukkitTask;
 import su.nezushin.nminimap.NMinimap;
 import su.nezushin.nminimap.packets.encoding.MapPacketData;
 import su.nezushin.nminimap.packets.hooks.EntityHook;
@@ -13,7 +18,6 @@ import su.nezushin.nminimap.packets.hooks.PassengerHook;
 import su.nezushin.nminimap.packets.hooks.impl.PacketEventsEntityHook;
 import su.nezushin.nminimap.packets.hooks.impl.PacketEventsPassengerHook;
 import su.nezushin.nminimap.packets.hooks.impl.PassengerAPIPassengerHook;
-import su.nezushin.nminimap.player.NMapPlayer;
 import su.nezushin.nminimap.util.ChunkLoadingUtil;
 import su.nezushin.nminimap.util.SchedulerUtil;
 import su.nezushin.nminimap.util.SpigotEntityIdUtil;
@@ -29,9 +33,16 @@ public class PacketManager {
     // Ticks to wait after the last burning arrow flew near a player before re-spawning their item frames
     private static final long ITEM_FRAME_REFRESH_DELAY = 5;
 
+    // Ticks to wait after RESPAWN packet is sent before re-spawning fake entities
+    private static final long RESPAWN_ENTITY_DELAY = 2;
+
     private EntityHook entityHook;
 
     private PassengerHook passengerHook;
+
+    private boolean mergePassengers;
+
+    private PacketListenerCommon packetListener;
 
 
     private int markerEntityId, facingMarkerEntityId;
@@ -59,10 +70,12 @@ public class PacketManager {
         if (Bukkit.getPluginManager().getPlugin("packetevents") != null) {
             this.entityHook = new PacketEventsEntityHook();
             this.passengerHook = new PacketEventsPassengerHook();
+            this.mergePassengers = true;
         }
 
         if (Bukkit.getPluginManager().getPlugin("PassengerAPI") != null) {
             this.passengerHook = new PassengerAPIPassengerHook();
+            this.mergePassengers = false;
         }
 
         if (!isReady())
@@ -71,6 +84,7 @@ public class PacketManager {
 
         this.mapId = Config.mapId;
         this.mapCount = Config.getRequiredMapCount();
+        this.packetListener = registerPacketListener();
 
 
         SchedulerUtil.getScheduler().sync(() -> {
@@ -109,12 +123,84 @@ public class PacketManager {
 
 
                     SchedulerUtil.getScheduler().async(this::tickTrackedPlayers, 1, 1);
-                    if (SchedulerUtil.getScheduler().isFolia())
-                        SchedulerUtil.getScheduler().async(this::foliaTickTrackedPlayers, 20, 20);
 
                     if (!ChunkLoadingUtil.isPaper())
                         NMinimap.getInstance().getPlayersWithMap().forEach(i -> i.respawnEntities(true));
                 });
+    }
+
+    private PacketListenerCommon registerPacketListener() {
+        return PacketEvents.getAPI().getEventManager().registerListener(new PacketListenerAbstract(PacketListenerPriority.HIGH) {
+            @Override
+            public void onPacketSend(PacketSendEvent event) {
+                if (event.isCancelled())
+                    return;
+
+                var type = event.getPacketType();
+                if (type == PacketType.Play.Server.RESPAWN) {
+                    if (!(event.getPlayer() instanceof Player player))
+                        return;
+
+                    var mapPlayer = NMinimap.getInstance().getPlayersWithMap().stream()
+                            .filter(i -> i.getPlayer().equals(player))
+                            .findFirst()
+                            .orElse(null);
+                    if (mapPlayer == null)
+                        return;
+
+                    long generation = mapPlayer.onClientRespawn();
+
+                    event.getTasksAfterSend().add(() -> SchedulerUtil.getScheduler().async(() -> {
+                        if (!player.isOnline())
+                            return;
+                        if (NMinimap.getInstance().getPlayersWithMap().contains(mapPlayer))
+                            mapPlayer.finishClientRespawn(generation);
+                    }, RESPAWN_ENTITY_DELAY));
+                } else if (type == PacketType.Play.Server.SET_PASSENGERS) {
+                    if (!mergePassengers || passengerEntityIds.length == 0)
+                        return;
+                    if (!(event.getPlayer() instanceof Player player) || !trackedPlayers.contains(player))
+                        return;
+
+                    var wrapper = new WrapperPlayServerSetPassengers(event);
+                    if (wrapper.getEntityId() != player.getEntityId())
+                        return;
+
+                    int[] existing = wrapper.getPassengers();
+                    int missing = 0;
+                    for (int id : passengerEntityIds) {
+                        if (!containsEntityId(existing, id))
+                            missing++;
+                    }
+                    if (missing == 0)
+                        return;
+
+                    int[] merged = Arrays.copyOf(existing, existing.length + missing);
+                    int idx = existing.length;
+                    for (int id : passengerEntityIds) {
+                        if (!containsEntityId(existing, id))
+                            merged[idx++] = id;
+                    }
+                    wrapper.setPassengers(merged);
+                    event.markForReEncode(true);
+                }
+            }
+        });
+    }
+
+    private static boolean containsEntityId(int[] ids, int target) {
+        for (int id : ids) {
+            if (id == target)
+                return true;
+        }
+        return false;
+    }
+
+    public void shutdown() {
+        if (packetListener != null && PacketEvents.getAPI() != null) {
+            PacketEvents.getAPI().getEventManager().unregisterListener(packetListener);
+            packetListener = null;
+        }
     }
 
     public boolean isReady() {
@@ -131,6 +217,9 @@ public class PacketManager {
         if (mapItems.length == 0)
             return;
 
+        if (trackedPlayers.contains(p) && allEntityIds.length > 0)
+            entityHook.removeEntities(p, allEntityIds);
+
         for (int i = 0; i < mapItems.length; i++) {
             entityHook.spawnItemFrame(p, upItemFrameEntityIds[i], mapItems[i], false);
             entityHook.spawnItemFrame(p, downItemFrameEntityIds[i], mapItems[i], true);
@@ -140,9 +229,8 @@ public class PacketManager {
         entityHook.spawnMarker(p, markerEntityId);
         entityHook.spawnMarker(p, facingMarkerEntityId);
 
-        passengerHook.updatePassengers(p, passengerEntityIds);
-
         trackedPlayers.add(p);
+        passengerHook.updatePassengers(p, passengerEntityIds);
     }
 
     /**
@@ -207,32 +295,23 @@ public class PacketManager {
     }
 
     /**
+     * Stop tracking player without sending destroy packets (used when client already wiped entities on RESPAWN).
+     */
+    public void untrackPlayer(Player p) {
+        this.trackedPlayers.remove(p);
+        this.itemFrameRefreshTicks.remove(p);
+    }
+
+    /**
      * Remove item frames and marker for player
      *
      * @param p Player
      */
     public void removeEntities(Player p) {
+        this.trackedPlayers.remove(p);
+        this.itemFrameRefreshTicks.remove(p);
         if (allEntityIds.length > 0)
             entityHook.removeEntities(p, allEntityIds);
-        this.trackedPlayers.remove(p);
-        this.foliaWorldMap.remove(p);
-        this.itemFrameRefreshTicks.remove(p);
-    }
-
-
-    private final Map<Player, World> foliaWorldMap = new ConcurrentHashMap<>();
-
-    /*
-     PlayerTeleportEvent is broken on folia, this is ugly fix
-     https://github.com/PaperMC/Folia/issues/330
-      */
-    private void foliaTickTrackedPlayers() {
-        for (var p : trackedPlayers) {
-            if (!p.getWorld().equals(foliaWorldMap.get(p))) {
-                NMinimap.getInstance().getPlayersWithMap().stream().filter(i -> i.getPlayer().equals(p)).findFirst().ifPresent(i -> i.respawnEntities(true));
-                foliaWorldMap.put(p, p.getWorld());
-            }
-        }
     }
 
 

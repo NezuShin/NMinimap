@@ -62,7 +62,13 @@ public class NMapPlayer implements AnvilORMSerializable {
 
     private final int[] lastSentMapHashes = new int[4];
     private int lastSentMarkersHash;
+    private transient boolean markersSent;
     private int lastWorldHash;
+
+    private final transient Object entityLock = new Object();
+
+    private transient volatile boolean respawnPending;
+    private transient long respawnGeneration;
 
     private boolean worldAllowed, entitiesSpawned;
     private boolean isBedrockPlayer;
@@ -84,7 +90,7 @@ public class NMapPlayer implements AnvilORMSerializable {
     }
 
     public void sendMap() {
-        if (!enabled || !player.isValid() || player.isDead())
+        if (!enabled || respawnPending || !player.isValid() || player.isDead())
             return;
 
         if (!checkWorldAllowed())
@@ -96,46 +102,87 @@ public class NMapPlayer implements AnvilORMSerializable {
             var encoder = Config.rgbMode ? RgbMapEncoder.INSTANCE : PaletteMapEncoder.INSTANCE;
             var packets = encoder.encode(canvas, isRight, isRound, uiScale);
             var packetManager = NMinimap.getInstance().getPacketManager();
-            for (var packet : packets) {
-                int hash = Arrays.hashCode(packet.data()) * 31 + ((packet.width() << 16) | packet.height());
-                int slot = packet.slot();
-                if (hash != lastSentMapHashes[slot]) {
-                    lastSentMapHashes[slot] = hash;
-                    packetManager.sendMapData(player, packet);
-                }
-            }
-
-
             var markers = prepareMarkers();
-            var hashCode = markers.hashCode() * 31 + uiScale;
-            if (hashCode != lastSentMarkersHash) {
-                lastSentMarkersHash = hashCode;
-                packetManager.sendMarkerData(player, markers, uiScale);
+
+            synchronized (entityLock) {
+                if (!entitiesSpawned || !enabled || !worldAllowed)
+                    return;
+
+                for (var packet : packets) {
+                    int hash = Arrays.hashCode(packet.data()) * 31 + ((packet.width() << 16) | packet.height());
+                    int slot = packet.slot();
+                    if (hash != lastSentMapHashes[slot]) {
+                        lastSentMapHashes[slot] = hash;
+                        packetManager.sendMapData(player, packet);
+                    }
+                }
+
+                var hashCode = markers.hashCode() * 31 + uiScale;
+                if (!markersSent || hashCode != lastSentMarkersHash) {
+                    lastSentMarkersHash = hashCode;
+                    markersSent = true;
+                    packetManager.sendMarkerData(player, markers, uiScale);
+                }
             }
 
         });
     }
 
-    //Spawn/remove item frame and text display for player
-    public void respawnEntities(boolean force) {
-        if (entitiesSpawned && (!enabled || !worldAllowed)) {
-            NMinimap.getInstance().getPacketManager().removeEntities(player);
+    // Called when the server sends a RESPAWN packet, which wipes all client-side fake entities
+    public long onClientRespawn() {
+        synchronized (entityLock) {
+            respawnPending = true;
             entitiesSpawned = false;
             Arrays.fill(lastSentMapHashes, 0);
-        } else if ((!entitiesSpawned || force) && enabled && worldAllowed) {
-            NMinimap.getInstance().getPacketManager().spawnEntities(player);
-            entitiesSpawned = true;
-            Arrays.fill(lastSentMapHashes, 0);
+            lastSentMarkersHash = 0;
+            markersSent = false;
+            NMinimap.getInstance().getPacketManager().untrackPlayer(player);
+            return ++respawnGeneration;
         }
     }
 
-    private boolean checkWorldAllowed() {
-        if (player.getWorld().getName().hashCode() == lastWorldHash)
-            return worldAllowed;
+    public void finishClientRespawn(long generation) {
+        synchronized (entityLock) {
+            if (generation != respawnGeneration)
+                return;
+            respawnPending = false;
+            respawnEntities(true);
+        }
+    }
+
+    //Spawn/remove item frame and text display for player
+    public void respawnEntities(boolean force) {
+        synchronized (entityLock) {
+            refreshWorldAllowed();
+            if (entitiesSpawned && (!enabled || !worldAllowed)) {
+                NMinimap.getInstance().getPacketManager().removeEntities(player);
+                entitiesSpawned = false;
+                Arrays.fill(lastSentMapHashes, 0);
+                lastSentMarkersHash = 0;
+                markersSent = false;
+            } else if ((!entitiesSpawned || force) && enabled && worldAllowed && !respawnPending) {
+                NMinimap.getInstance().getPacketManager().spawnEntities(player);
+                entitiesSpawned = true;
+                Arrays.fill(lastSentMapHashes, 0);
+                lastSentMarkersHash = 0;
+                markersSent = false;
+            }
+        }
+    }
+
+    private boolean refreshWorldAllowed() {
+        int worldHash = player.getWorld().getName().hashCode();
+        if (worldHash == lastWorldHash)
+            return false;
 
         worldAllowed = DisallowedWorldsUtil.isAllowed(player.getWorld());
-        lastWorldHash = player.getWorld().getName().hashCode();
-        respawnEntities(false);
+        lastWorldHash = worldHash;
+        return true;
+    }
+
+    private boolean checkWorldAllowed() {
+        if (refreshWorldAllowed())
+            respawnEntities(false);
         return worldAllowed;
     }
 
@@ -746,9 +793,12 @@ public class NMapPlayer implements AnvilORMSerializable {
     }
 
     public void setUiScale(int uiScale) {
-        this.uiScale = Math.max(0, Math.min(16, uiScale));
-        Arrays.fill(lastSentMapHashes, 0);
-        lastSentMarkersHash = 0;
+        synchronized (entityLock) {
+            this.uiScale = Math.max(0, Math.min(16, uiScale));
+            Arrays.fill(lastSentMapHashes, 0);
+            lastSentMarkersHash = 0;
+            markersSent = false;
+        }
         saveAsync();
     }
 

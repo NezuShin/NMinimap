@@ -1,14 +1,12 @@
 package su.nezushin.nminimap.listeners;
 
-import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import su.nezushin.nminimap.NMinimap;
-import su.nezushin.nminimap.player.NMapPlayer;
 import su.nezushin.nminimap.util.SchedulerUtil;
 
 public class PlayerListener implements Listener {
@@ -39,23 +37,22 @@ public class PlayerListener implements Listener {
         });
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void teleport(PlayerTeleportEvent e) {
+        // Cross-world teleports and respawns are handled via PacketType.Play.Server.RESPAWN in PacketManager
+        if (e.getTo() != null && !e.getFrom().getWorld().equals(e.getTo().getWorld()))
+            return;
+
         var p = e.getPlayer();
 
         SchedulerUtil.getScheduler().async(() -> {
-            NMinimap.getInstance().getPlayersWithMap().stream().filter(i -> i.getPlayer().equals(p)).findFirst().ifPresent(i -> i.respawnEntities(true));
-        }, 4);
-    }
-
-
-    @EventHandler
-    public void respawn(PlayerRespawnEvent e) {
-        var p = e.getPlayer();
-
-        SchedulerUtil.getScheduler().async(() -> {
-            NMinimap.getInstance().getPlayersWithMap().stream().filter(i -> i.getPlayer().equals(p)).findFirst().ifPresent(i -> i.respawnEntities(true));
-        }, 4);
+            if (!p.isOnline())
+                return;
+            NMinimap.getInstance().getPlayersWithMap().stream()
+                    .filter(i -> i.getPlayer().equals(p))
+                    .findFirst()
+                    .ifPresent(i -> i.respawnEntities(true));
+        }, 2);
     }
 
 }

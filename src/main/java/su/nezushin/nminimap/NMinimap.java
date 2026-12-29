@@ -153,6 +153,8 @@ public final class NMinimap extends JavaPlugin {
     public void unload() {
         playersWithMap.forEach(i -> i.onQuit());
         playersWithMap.clear();
+        if (packetManager != null)
+            packetManager.shutdown();
         HandlerList.unregisterAll(getInstance());
         SchedulerUtil.getScheduler().cancelAllTasks();
         if (placeholderAPIExpansion != null && isEnabled())

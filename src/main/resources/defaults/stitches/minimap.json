@@ -5,9 +5,8 @@
   "fragment": "nminimap:stitches/minimap.frag.glsl",
   "varyings": [
     {"name": "custom", "type": "int", "flat": true},
-    {"name": "uvCoord", "type": "vec2"},
-    {"name": "markerUv", "type": "vec2"},
-    {"name": "b_meta", "type": "vec3", "flat": true},
+    {"name": "uvCoord", "type": "vec4"},
+    {"name": "b_meta", "type": "vec2", "flat": true},
     {"name": "box", "type": "vec4", "flat": true}
   ],
   "uniforms": ["screen_size"],

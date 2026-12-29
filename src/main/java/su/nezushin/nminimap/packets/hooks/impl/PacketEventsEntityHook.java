@@ -24,9 +24,14 @@ public class PacketEventsEntityHook implements EntityHook {
     // How far in front of the player the facing item frame and text display are placed
     private static final double FACING_DISTANCE = 5;
 
+    // Deterministic UUID per fake entity ID so re-spawning never leaves stale UUID entries on the client
+    private static UUID entityUuid(int id) {
+        return new UUID(0x4E4D494E494D4150L, id);
+    }
+
     @Override
     public void spawnMarker(Player p, int id) {
-        PacketEventsUtil.sendPackets(p, new WrapperPlayServerSpawnEntity(id, UUID.randomUUID(),
+        PacketEventsUtil.sendPackets(p, new WrapperPlayServerSpawnEntity(id, entityUuid(id),
                 SpigotConversionUtil.fromBukkitEntityType(EntityType.TEXT_DISPLAY),
                 SpigotConversionUtil.fromBukkitLocation(p.getLocation()), 0.0f, 0, null));
     }
@@ -34,7 +39,7 @@ public class PacketEventsEntityHook implements EntityHook {
     @Override
     public void spawnItemFrame(Player p, int id, ItemStack item, boolean direction) {
 
-        PacketEventsUtil.sendPackets(p, new WrapperPlayServerSpawnEntity(id, UUID.randomUUID(),
+        PacketEventsUtil.sendPackets(p, new WrapperPlayServerSpawnEntity(id, entityUuid(id),
                         SpigotConversionUtil.fromBukkitEntityType(EntityType.ITEM_FRAME),
                         SpigotConversionUtil.fromBukkitLocation(p.getLocation()), 0.0f, 0, null),
                 new WrapperPlayServerEntityMetadata(id, Lists.newArrayList(

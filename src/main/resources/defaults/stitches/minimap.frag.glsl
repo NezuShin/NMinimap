@@ -7,12 +7,12 @@
 vec4 minimap(vec4 color) {
     if (
         ((custom == 1 || custom == 8) && (uvCoord.x < 1.0 || uvCoord.y < 1.0 || uvCoord.x > MAP_CONTENT_SIZE+1 || uvCoord.y > MAP_CONTENT_SIZE+1)) ||
-        ((custom == 2 || custom == 7 || custom == 9) && length(uvCoord - 1 - MAP_CROP_RADIUS) > MAP_CROP_RADIUS)
+        ((custom == 2 || custom == 7 || custom == 9) && length(uvCoord.xy - 1 - MAP_CROP_RADIUS) > MAP_CROP_RADIUS)
     )
         return vec4(0);
     else if (custom == 6 || custom == 7) // 24-bit RGB map (2x2 texels per screen pixel)
     {
-        ivec2 lp = clamp(ivec2(floor(uvCoord - 1.0 - box.zw)), ivec2(0), ivec2(b_meta.xy));
+        ivec2 lp = clamp(ivec2(floor(uvCoord.xy - 1.0 - box.zw)), ivec2(0), ivec2(b_meta.xy));
         ivec2 base = ivec2(box.xy) + ivec2(lp.x * 2, (lp.y + 1) * 2);
         vec4 t00 = stitch_texel_fetch(base);
         if (t00.a < 0.5)
@@ -44,7 +44,7 @@ vec4 minimap(vec4 color) {
     {
         int partCount = int(ceil(b_meta.x / 256));
         float width = ((box.w) / (partCount));
-        vec2 normCoords = uvCoord;
+        vec2 normCoords = uvCoord.xy;
         vec2 coords = vec2(atan(-normCoords.x, normCoords.y) / PI * 0.5 + 0.5, (64 + (width - b_meta.y) - length(normCoords) * 128) / width);
 
         if (coords.y < 0 || coords.y > 1)
@@ -67,7 +67,7 @@ vec4 minimap(vec4 color) {
 
         if (b_meta.g > 0.5)
         {
-            vec2 t = uvCoord * box.zw;
+            vec2 t = uvCoord.xy * box.zw;
             vec2 lo = box.zw * 0.25 + crop * 0.5;
             vec2 hi = box.zw * 0.75 - crop * 0.5;
 
@@ -106,9 +106,9 @@ bool stitch_final(out vec4 color) {
         return false;
     vec4 texel = vec4(0);
     if (custom == 1 || custom == 2)
-        texel = stitch_texel_fetch(ivec2(box.xy + min(floor(uvCoord), vec2(127))));
+        texel = stitch_texel_fetch(ivec2(box.xy + min(floor(uvCoord.xy), vec2(127))));
     else if (custom == 5 || custom == 8 || custom == 9)
-        texel = stitch_texel_fetch(ivec2(floor(markerUv)));
+        texel = stitch_texel_fetch(ivec2(floor(uvCoord.zw)));
     color = minimap(texel);
     if (color.a == 0.0)
         discard;

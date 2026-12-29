@@ -44,9 +44,8 @@ void place(inout StitchVertex v, vec2 map, bool isRight, float layer) {
 
 void stitch_vertex(inout StitchVertex v) {
     custom = 0;
-    uvCoord = vec2(0);
-    markerUv = vec2(0);
-    b_meta = vec3(0);
+    uvCoord = vec4(0);
+    b_meta = vec2(0);
     box = vec4(0);
 
     // The plugin's text displays have a clear background (0x000000FF). Vanilla's text background shader
@@ -119,15 +118,15 @@ void stitch_vertex(inout StitchVertex v) {
             vec2 globalPos = vec2(1.0) + qOffset + corner2 * qSize;
             map = rotAngle * (globalPos / 128.0 - rot_offset) + rot_offset;
             custom = isRound ? 7 : 6;
-            uvCoord = globalPos;
+            uvCoord = vec4(globalPos, 0.0, 0.0);
             box = vec4(vec2(mapUV), qOffset);
-            b_meta = vec3(qSize - vec2(1.0), 0.0);
+            b_meta = qSize - vec2(1.0);
         }
         else
         {
             map = rotAngle * (corner2 - rot_offset) + rot_offset;
             custom = isRound ? 2 : 1;
-            uvCoord = corner2 * 128;
+            uvCoord = vec4(corner2 * 128, 0.0, 0.0);
             box = vec4(mapUV, 0, 0); // where the map is in its texture, for stitch_final
         }
 
@@ -180,8 +179,7 @@ void stitch_vertex(inout StitchVertex v) {
         vec2 map = rotAngle * (mat2_rotate_z(angle) * ((corner - 0.5) / 64 * scaleData) + pos - 0.5) + offset;
         bool clip = (flags & FL_NO_CLIP) == 0;
         custom = clip ? (isRound ? 9 : 8) : 5;
-        uvCoord = map * 128.0;
-        markerUv = v.uv * texSize; // the glyph's texel, for stitch_final
+        uvCoord = vec4(map * 128.0, v.uv * texSize); // .xy: clip coords, .zw: glyph texel for stitch_final
         map *= mapSize;
 
         if (isRight)
@@ -221,8 +219,8 @@ void stitch_vertex(inout StitchVertex v) {
         vec2 size = scaleData.xy - vec2(2, 0);
 
         box = vec4(stp + vec2(1, 0), size);
-        b_meta = vec3(meta1.b, ((flags & FL_KEEP_CENTER) != 0) ? 1.0 : 0.0, 0);
-        uvCoord = corner;
+        b_meta = vec2(meta1.b, ((flags & FL_KEEP_CENTER) != 0) ? 1.0 : 0.0);
+        uvCoord = vec4(corner, 0.0, 0.0);
 
         int uiScale = 255 - int(round(tint.a * 255.0));
         vec2 mapSize = vec2(128.0 * ((uiScale > 0 && uiScale <= 16) ? float(uiScale) : autoScale));
@@ -258,22 +256,21 @@ void stitch_vertex(inout StitchVertex v) {
         //G = inner offset
         vec4 meta2 = round(stitch_texel_fetch(stp + ivec2(3, 0)) * 255);
         float lenData = meta1.g * 0x100 + meta1.b;
-        vec2 widthData = meta2.gb;
         int flags = int(meta1.r);
 
         int partCount = int(ceil(lenData / 256));
         float width = ((scaleData.y - 2) / partCount) - meta2.g;
 
-        b_meta = vec3(lenData, widthData);
+        b_meta = vec2(lenData, meta2.g);
 
-        uvCoord = (corner - 0.5) * (1 + width / 4.0) * (128.0 / MAP_CONTENT_SIZE);
+        vec2 roundUv = (corner - 0.5) * (1 + width / 4.0) * (128.0 / MAP_CONTENT_SIZE);
 
         float angle = tint.b * 2 * PI;
 
         if ((flags & FL_ROTATE) != 0)
             angle -= (flags & FL_INV_ROT) != 0 ? -yaw : yaw;
 
-        uvCoord = mat2_rotate_z(angle) * uvCoord;
+        uvCoord = vec4(mat2_rotate_z(angle) * roundUv, 0.0, 0.0);
 
         box = vec4(stp + vec2(0, 1), scaleData - vec2(0, 2));
 
