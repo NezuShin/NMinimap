@@ -50,7 +50,7 @@ frames:
           x: 0
           y: 0
     round:
-      - texture: default_round
+      - texture: compass_square
         type: round
       - texture: compass
         type: round
